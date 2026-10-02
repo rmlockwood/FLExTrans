@@ -5,6 +5,9 @@
 #   SIL International
 #   7/18/15
 #
+#   Version 3.116.8 - 10/2/26 - Ron Lockwood
+#    Fixes #1597. Rebuild the bilingual lexicon with the still-open target project so new entries from Add new entry aren't reported as an invalid url link.
+#
 #   Version 3.16.7 - 8/21/26 - Ron Lockwood
 #    Set initial keyboard focus to the target search box.
 #
@@ -234,7 +237,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'Linker', 'NewEntryDl
 # Documentation that the user sees:
 
 docs = {FTM_Name       : _translate("LinkSenseTool", "Sense Linker Tool"),
-    FTM_Version    : "3.16.7",
+    FTM_Version    : "3.16.8",
         FTM_ModifiesDB : True,
         FTM_Synopsis   : _translate("LinkSenseTool", "Link source and target senses."),
         FTM_Help       : "",
@@ -1913,6 +1916,25 @@ def dumpVocab(myData, processedMap, srcDBname, tgtDBname, sourceTextName, report
     else:
         report.Info(_translate("LinkSenseTool", "No unlinked words. Nothing exported."))
 
+# Rebuild the bilingual lexicon using the target project the Sense Linker already has open, so entries created with Add new entry are found. The caller still owns TargetDB and closes it.
+def rebuildBilingualLexicon(DB, TargetDB, configMap, report):
+
+    # Force a complete rebuild instead of using the cache.
+    errorList = ExtractBilingualLexicon.extract_bilingual_lex(DB, configMap, report, useCacheIfAvailable=False, openTargetDB=TargetDB)
+
+    # Output info, warnings, errors. Each msg is a pair -- string & code.
+    for msg in errorList:
+
+        if msg[1] == 0:
+
+            report.Info(msg[0])
+
+        elif msg[1] == 1:
+
+            report.Warning(msg[0])
+        else: # error=2
+            report.Error(msg[0])
+
 def RunModule(DB, report, configMap, app):
         
     haveConfigError = False
@@ -2112,17 +2134,12 @@ def RunModule(DB, report, configMap, app):
 
             return RESTART_MODULE
         
-        elif window.rebuildBiling:
-            
-            # Only rebuild the bilingual lexicon if the user clicked OK
-            if window.retVal:
+        # Only rebuild the bilingual lexicon if the user clicked OK. Do it before closing the target project and hand the extraction our open copy of it, because entries the user created
+        # with Add new entry may not be visible yet to a freshly opened copy, which then reports "Invalid url link or url not found".
+        elif window.rebuildBiling and window.retVal:
 
-                if TargetDB is not DB:
+            rebuildBilingualLexicon(DB, TargetDB, configMap, report)
 
-                    TargetDB.CloseProject()
-
-                return REBUILD_BILING
-    
     # In One project mode TargetDB is the same object as the source DB, so don't close it here.
     if TargetDB is not DB:
 
@@ -2133,7 +2150,6 @@ def RunModule(DB, report, configMap, app):
 RESTART_MODULE = 0
 ERROR_HAPPENED = 1
 NO_ERRORS = 2
-REBUILD_BILING = 3
 
 def MainFunction(DB, report, modify=False):
 
@@ -2179,22 +2195,6 @@ def MainFunction(DB, report, modify=False):
             if not DB:
 
                 return
-
-    if retVal == REBUILD_BILING:
-        
-        # Extract the bilingual lexicon. Force a complete rebuild instead of using the cache.        
-        errorList = ExtractBilingualLexicon.extract_bilingual_lex(DB, configMap, report, useCacheIfAvailable=False)
-        
-        # output info, warnings, errors
-        for msg in errorList:
-            
-            # msg is a pair -- string & code
-            if msg[1] == 0:
-                report.Info(msg[0])
-            elif msg[1] == 1:
-                report.Warning(msg[0])
-            else: # error=2
-                report.Error(msg[0])
         
 #----------------------------------------------------------------
 # The name 'FlexToolsModule' must be defined like this:

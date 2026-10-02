@@ -5,6 +5,9 @@
 #   University of Washington, SIL International
 #   12/4/14
 #
+#   Version 3.16.3 - 10/2/26 - Ron Lockwood
+#    Fixes #1597. extract_bilingual_lex() can take an already-open target project from the caller and then leaves it open, so the caller's unsaved new entries are seen.
+#
 #   Version 3.16.2 - 6/30/26 - Ron Lockwood
 #    Fixes #1397. Shortened file paths shown in user messages with Utils.shortenPathForDisplay().
 #
@@ -148,7 +151,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel']
 #----------------------------------------------------------------
 # Documentation that the user sees:
 docs = {FTM_Name       : _translate("ExtractBilingualLexicon", "Build Bilingual Lexicon"),
-        FTM_Version    : "3.16.2",
+        FTM_Version    : "3.16.3",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("ExtractBilingualLexicon", "Builds an Apertium-style bilingual lexicon."),
         FTM_Help   : "",
@@ -269,7 +272,7 @@ def addFeatureStringsToMap(myDB, myMap):
                 featName = Utils.as_string(val.Name)
                 myMap[Utils.underscores(featAbbr)] = featName
 
-def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False):
+def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False, openTargetDB=None):
 
     errorList = []
     catSub           = ReadConfig.getConfigVal(configMap, ReadConfig.CATEGORY_ABBREV_SUB_LIST, report)
@@ -321,10 +324,13 @@ def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False)
         return errorList
 
     # In One project mode there is no separate target project: the "target" is the same project read in the target writing
-    # system. So reuse the source DB and resolve the target WS handle; otherwise open the configured target project as usual.
+    # system. So reuse the source DB and resolve the target WS handle; otherwise use the target project the caller passed in, or open the configured one.
     twoProjectMode = ReadConfig.getConfigVal(configMap, ReadConfig.TWO_PROJECT_MODE, report, giveError=False)
     oneProjectMode = twoProjectMode == 'n'
     targetWSHandle = None
+
+    # Only close the target at the end if we opened it here. The source DB (One project mode) and a target passed in by the caller both stay open for the caller.
+    closeTargetDB = False
 
     if oneProjectMode:
 
@@ -334,8 +340,13 @@ def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False)
         if targetWSTag:
 
             targetWSHandle = DB.WSHandle(targetWSTag)
+
+    elif openTargetDB:
+
+        TargetDB = openTargetDB
     else:
         TargetDB = Utils.openTargetProject(configMap, report)
+        closeTargetDB = True
 
     if not TargetDB:
         return
@@ -375,7 +386,7 @@ def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False)
 
             errorList.append((_translate("ExtractBilingualLexicon", "Error retrieving categories."), 2))
 
-            if TargetDB is not DB:
+            if closeTargetDB:
 
                 TargetDB.CloseProject()
 
@@ -613,7 +624,7 @@ def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False)
         except IOError as err:
             errorList.append((_translate("ExtractBilingualLexicon", "There was a problem creating the Bilingual Dictionary Output File: {fullPathBilingFile}. Please check the configuration file setting.").format(fullPathBilingFile=Utils.shortenPathForDisplay(fullPathBilingFile)), 2))
 
-            if TargetDB is not DB:
+            if closeTargetDB:
 
                 TargetDB.CloseProject()
 
@@ -622,8 +633,8 @@ def extract_bilingual_lex(DB, configMap, report=None, useCacheIfAvailable=False)
         errorList.append((_translate("ExtractBilingualLexicon", "Creation complete to the file: {filePath}.").format(filePath=Utils.shortenPathForDisplay(fullPathBilingFile)), 0))
         errorList.append((_translate("ExtractBilingualLexicon", "{recordsDumpedCount} records created.").format(recordsDumpedCount=recordsDumpedCount), 0))
 
-    # In One project mode TargetDB is the same object as DB, so don't close it here (the caller still needs the source project).
-    if TargetDB is not DB:
+    # Close the target only if we opened it. In One project mode it is the source DB, and a target passed in by the caller is the caller's to close.
+    if closeTargetDB:
 
         TargetDB.CloseProject()
 
