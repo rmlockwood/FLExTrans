@@ -5,6 +5,9 @@
 #   SIL International
 #   September 2023
 #
+#   Version 3.17.1 - 12/1/26 - Ron Lockwood
+#    Fixes #1673. Change number now renumbers only the clicked word (as in Java); added the code description block.
+#
 #   Version 3.17 - 8/26/26 - Ron Lockwood
 #    Bumped version.
 #
@@ -97,7 +100,44 @@
 #    RuleAssistantWindow.py as Ui_RuleAssistantWindow). This controller holds the
 #    behavior and ties the generated UI to the model.
 #
-#  Controller for the FLExTrans Rule Assistant main window.
+#   OVERVIEW (AI generated, then edited)
+#
+#   Controller for the Rule Assistant main window, the Python port of Andy Black's Java MainController (github.com/AndyBlack/ftrulegen). RuleAssistantPy.StartRuleAssistant creates the
+#   window, waits for it to close, and then reads getResult() to decide whether to write transfer rules (one rule or all of them) and whether to launch the Live Rule Tester afterward.
+#
+#   THE WINDOW
+#
+#   The widgets live in Windows/RuleAssistantWindow.ui (compiled to Ui_RuleAssistantWindow). On the left is the list of rules; on the right are the rule's name, description, permutations
+#   and overwrite settings, the rule tree, and the example-data page. The two QWebEngineViews are created here in code rather than in the .ui, to keep their lazy initialization.
+#
+#   THE RULE TREE AND CONTEXT MENUS
+#
+#   The tree of the current rule (source phrase → target phrase) is HTML produced by WebPageProducer and shown in a QWebEngineView. Clicking a box in it goes through a QWebChannel to
+#   WebPageInteractor (in RAutils), which calls processItemClickedOn() with an id like "w.5". The first letter says what was clicked (word, category, feature, affix) and the number finds the
+#   constituent in the rule. That object is stored as the "selected" word/category/feature/affix, and the matching context menu is shown. Every menu handler acts on that selected object.
+#
+#   TRAPS
+#
+#   - Constituents are @dataclasses, so == compares field values. A duplicated word or affix is value-equal to its original, so list.index()/in/remove can find the wrong one. Always find the
+#     clicked object by identity (_indexByIdentity, _findPhraseContainingWord).
+#   - Word numbers tie a target word to its source word. Change number changes only the clicked word in its own phrase (issue #1673); it must not renumber the words in the other phrase.
+#   - Filling the editor fields from a rule fires their change signals. _updating is set while that happens so the handlers don't mark an unchanged rule dirty.
+#   - Edits change the model in memory and call _markDirty() (adds "*" to the title) and _refreshRuleView() to redraw the tree. Nothing is written until a Save button or the close prompt.
+#
+#   CODE STRUCTURE
+#
+#   - WindowResult: what the caller gets back (saved, which rule to write or None for all, launch the Live Rule Tester).
+#   - showMessageBox(): a QMessageBox that is made wide enough to show its whole title.
+#   - RuleAssistantWindow:
+#     - Setup, called from __init__: _aliasWidgets, _createWebViews, _populatePermutationsCombo, _connectSignals, _createContextMenus, _setupKeyboardShortcuts, _setupWebview, _loadData
+#       (reads the rule file and the FLEx data file), _restoreWindowState.
+#     - Showing a rule: _populateRuleList, _showRule, _refreshRuleView. _saveWindowState stores size, splitters and the last rule when the window closes.
+#     - processItemClickedOn and the _enableDisable*MenuItems methods, which grey out menu items that don't apply to the clicked item (as in the Java version).
+#     - Field and button handlers: _onRule*Changed, _onPermutationsChanged, _onOverwriteToggled, _onSave, _onSaveCreate, _onSaveCreateAll, _onTestInLrt, _onHelp, _onDisjointFeatures.
+#     - Context-menu handlers, grouped by menu: _onWord*, _onCategory*, _onFeature*, _onAffix*, _onRule*. _chooseCategory/_chooseFeatureValue and the _*FeaturesFor* helpers build the choices.
+#     - Helpers: _indexByIdentity, _findPhraseContainingWord, _findAndRemoveFeature, _findAndClearCategory.
+#     - getResult, and closeEvent, which asks to save unsaved changes, saves window state, and emits finished.
+#
 
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebChannel import QWebChannel
@@ -1050,7 +1090,13 @@ class RuleAssistantWindow(QMainWindow):
     def _onWordChangeNumber(self) -> None:
         """Change selected word's number."""
 
-        if not self._selectedWord:
+        if not self._selectedWord or not self._generator:
+
+            return
+
+        phrase = self._findPhraseContainingWord(self._generator.flexTransRules[self._currentRuleIndex], self._selectedWord)
+
+        if not phrase:
 
             return
 
@@ -1058,27 +1104,10 @@ class RuleAssistantWindow(QMainWindow):
 
         if ok and newId:
 
-            oldId = self._selectedWord.wordId
-
-            # Update in both source and target phrases
-            if self._generator:
-
-                rule = self._generator.flexTransRules[self._currentRuleIndex]
-
-                # Find and update source
-                for word in rule.source.words:
-
-                    if word.wordId == oldId:
-
-                        word.wordId = newId
-
-                # Find and update target
-                for word in rule.target.words:
-
-                    if word.wordId == oldId:
-
-                        word.wordId = newId
-
+            # Change only the clicked word, within its own phrase (issue #1673). Renumbering every word that shared the old number, in both the source and the target, turned all of them
+            # into the new number at once. If another word in the same phrase already has the new number, changeIdOfWord gives it the old one, so the phrase keeps distinct numbers (as Java does).
+            index = self._indexByIdentity(phrase.words, self._selectedWord)
+            phrase.changeIdOfWord(index, self._selectedWord.wordId, newId)
             self._markDirty()
             self._refreshRuleView()
 
