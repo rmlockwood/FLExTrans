@@ -5,6 +5,9 @@
 #   SIL International
 #   September 2023
 #
+#   Version 3.17.2 - 12/1/26 - Ron Lockwood
+#    Fixes #1657. Affix menu actions now work on the word that owns the clicked affix, not on the last word clicked.
+#
 #   Version 3.17.1 - 12/1/26 - Ron Lockwood
 #    Fixes #1673. Change number now renumbers only the clicked word (as in Java); added the code description block.
 #
@@ -120,6 +123,8 @@
 #
 #   - Constituents are @dataclasses, so == compares field values. A duplicated word or affix is value-equal to its original, so list.index()/in/remove can find the wrong one. Always find the
 #     clicked object by identity (_indexByIdentity, _findPhraseContainingWord).
+#   - The selected word is not the clicked affix's word. _selectedWord is only set when a word box is clicked, so the affix handlers must use the word that owns the affix
+#     (_wordOwningSelectedAffix). Using _selectedWord put a new suffix on whichever word had been clicked last (issue #1657).
 #   - Word numbers tie a target word to its source word. Change number changes only the clicked word in its own phrase (issue #1673); it must not renumber the words in the other phrase.
 #   - Filling the editor fields from a rule fires their change signals. _updating is set while that happens so the handlers don't mark an unchanged rule dirty.
 #   - Edits change the model in memory and call _markDirty() (adds "*" to the title) and _refreshRuleView() to redraw the tree. Nothing is written until a Save button or the close prompt.
@@ -135,7 +140,7 @@
 #     - processItemClickedOn and the _enableDisable*MenuItems methods, which grey out menu items that don't apply to the clicked item (as in the Java version).
 #     - Field and button handlers: _onRule*Changed, _onPermutationsChanged, _onOverwriteToggled, _onSave, _onSaveCreate, _onSaveCreateAll, _onTestInLrt, _onHelp, _onDisjointFeatures.
 #     - Context-menu handlers, grouped by menu: _onWord*, _onCategory*, _onFeature*, _onAffix*, _onRule*. _chooseCategory/_chooseFeatureValue and the _*FeaturesFor* helpers build the choices.
-#     - Helpers: _indexByIdentity, _findPhraseContainingWord, _findAndRemoveFeature, _findAndClearCategory.
+#     - Helpers: _indexByIdentity, _wordOwningSelectedAffix, _findPhraseContainingWord, _findAndRemoveFeature, _findAndClearCategory.
 #     - getResult, and closeEvent, which asks to save unsaved changes, saves window state, and emits finished.
 #
 
@@ -1704,13 +1709,15 @@ class RuleAssistantWindow(QMainWindow):
     def _onAffixDuplicate(self) -> None:
         """Duplicate selected affix."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
         newAffix = deepcopy(self._selectedAffix)
-        self._selectedWord.affixes.insert(index + 1, newAffix)
+        word.affixes.insert(index + 1, newAffix)
         self._markDirty()
         self._refreshRuleView()
 
@@ -1759,94 +1766,108 @@ class RuleAssistantWindow(QMainWindow):
     def _onAffixInsertPrefixBefore(self) -> None:
         """Insert prefix before selected affix."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
         newAffix = Affix(affixType=AffixType.prefix)
-        self._selectedWord.affixes.insert(index, newAffix)
+        word.affixes.insert(index, newAffix)
         self._markDirty()
         self._refreshRuleView()
 
     def _onAffixInsertPrefixAfter(self) -> None:
         """Insert prefix after selected affix."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
         newAffix = Affix(affixType=AffixType.prefix)
-        self._selectedWord.affixes.insert(index + 1, newAffix)
+        word.affixes.insert(index + 1, newAffix)
         self._markDirty()
         self._refreshRuleView()
 
     def _onAffixInsertSuffixBefore(self) -> None:
         """Insert suffix before selected affix."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
         newAffix = Affix(affixType=AffixType.suffix)
-        self._selectedWord.affixes.insert(index, newAffix)
+        word.affixes.insert(index, newAffix)
         self._markDirty()
         self._refreshRuleView()
 
     def _onAffixInsertSuffixAfter(self) -> None:
         """Insert suffix after selected affix."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
         newAffix = Affix(affixType=AffixType.suffix)
-        self._selectedWord.affixes.insert(index + 1, newAffix)
+        word.affixes.insert(index + 1, newAffix)
         self._markDirty()
         self._refreshRuleView()
 
     def _onAffixMoveLeft(self) -> None:
         """Move selected affix left."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
 
         if index > 0:
 
-            self._selectedWord.affixes[index], self._selectedWord.affixes[index - 1] = self._selectedWord.affixes[index - 1], self._selectedWord.affixes[index]
+            word.affixes[index], word.affixes[index - 1] = word.affixes[index - 1], word.affixes[index]
             self._markDirty()
             self._refreshRuleView()
 
     def _onAffixMoveRight(self) -> None:
         """Move selected affix right."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
 
-        if index < len(self._selectedWord.affixes) - 1:
+        if index < len(word.affixes) - 1:
 
-            self._selectedWord.affixes[index], self._selectedWord.affixes[index + 1] = self._selectedWord.affixes[index + 1], self._selectedWord.affixes[index]
+            word.affixes[index], word.affixes[index + 1] = word.affixes[index + 1], word.affixes[index]
             self._markDirty()
             self._refreshRuleView()
 
     def _onAffixDelete(self) -> None:
         """Delete selected affix."""
 
-        if not self._selectedAffix or not self._selectedWord:
+        word = self._wordOwningSelectedAffix()
+
+        if not self._selectedAffix or not word:
 
             return
 
-        index = self._indexByIdentity(self._selectedWord.affixes, self._selectedAffix)
-        self._selectedWord.affixes.pop(index)
+        index = self._indexByIdentity(word.affixes, self._selectedAffix)
+        word.affixes.pop(index)
         self._markDirty()
         self._refreshRuleView()
 
@@ -1972,6 +1993,21 @@ class RuleAssistantWindow(QMainWindow):
                 return index
 
         return -1
+
+    def _wordOwningSelectedAffix(self) -> Optional[Word]:
+        """Return the word that owns the selected (clicked) affix, or None.
+
+        The affix handlers must work on this word, not on _selectedWord. _selectedWord is only set when a word box is clicked, so after an affix click it still holds whatever word
+        was clicked last, which may be a different word entirely (issue #1657). The affix's parent is reliable because produceWebPage resets every parent link on each redraw.
+        """
+
+        if not self._selectedAffix:
+
+            return None
+
+        word = self._selectedAffix.parent
+
+        return word if isinstance(word, Word) else None
 
     def _findPhraseContainingWord(self, rule, word) -> Optional["Phrase"]:
         """Find which phrase contains the given word.
