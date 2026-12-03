@@ -5,6 +5,9 @@
 #   SIL International
 #   3/8/23
 #
+#   Version 3.17.3 - 12/3/26 - Ron Lockwood
+#    Fixes #1669. Don't send @ words (incl. the testbed's dummy EOL) to HermitCrab, so no 'glosses not found' warnings for them. Output text for @ words is unchanged.
+#
 #   Version 3.17.2 - 10/20/26 - Ron Lockwood
 #    Fixes #1639. Run the HermitCrab config generator and synthesizer with CREATE_NO_WINDOW so no console window flashes when FLExTrans runs under pyw.
 #
@@ -149,9 +152,11 @@
 #      getCapitalLemmas() reads every capitalized lemma from the XML config (the entry's Gloss element) keyed on lowercase lemma + category name (#1040), and capitalize() restores it before synthesis.
 #      Without the category in the key, a word could be capitalized just because a proper noun shares its spelling. The capitalization code itself (sentence-initial, all caps, ...) is applied
 #      separately, to the surface form, in produceSynthesisFile().
-#    - @ words (unknown to the target lexicon) are written to the parses file as blank lines and are not added to luInfoList. produceSynthesisFile() drops blank surface form lines before it checks
-#      that the surface form count equals the lexical unit count, and it is that pairing that keeps line i of the surface forms matched to entry i of luInfoList. Change one side and not the other
-#      and every word after the first @ word gets the wrong surface form.
+#    - @ words (not found in the bilingual lexicon: unlinked or unanalyzed words, often proper nouns on purpose) are NOT sent to HC, which would only fail on them with a 'glosses not found'
+#      warning for each (#1669). createHermitCrabParsesFile() puts them in unknownLUList instead, and produceSynthesisFile() puts them in the text as %0%^parse$%, capitalized, which is just what
+#      HC used to give back for them, so fixUpText() and the Live Rule Tester see the same text as before. The testbed's dummy EOL lexical unit (^@EOL<eol>$) is dropped altogether: it is left
+#      out of both lists and produceSynthesisFile() deletes it from the text. Line i of the surface forms must match entry i of luInfoList (blank surface form lines are dropped before the counts
+#      are compared), so anything left out of one must be left out of the other or every word after it gets the wrong surface form. If nothing is left to synthesize, HC isn't run at all.
 #    - Each lexical unit is substituted into the transfer results with a global re.sub, which is why the master file holds only unique parses: one surface form replaces every occurrence.
 #    - A failed word comes back as %0%^parse$% plus an error. The sentence punctuation regex in produceSynthesisFile() is careful not to treat the ^ inside such a string as the start of a <sent>
 #      unit. fixUpText() later strips these markers, sense numbers, @ signs and tags only when the Cleanup Unknown Words setting is on (or the LRT's "do not clean up" box isn't checked).
@@ -192,10 +197,14 @@ import ReadConfig
 import Utils
 import FTPaths
 from RunApertium import docs as RunApertDocs
+from Testbed import EOL_LEXICAL_UNIT
 
 # Define _translate for convenience
 _translate = QCoreApplication.translate
 TRANSL_TS_NAME = 'DoHermitCrabSynthesis'
+
+# The testbed's dummy end-of-line lexical unit as it comes out of transfer. It isn't in the bilingual lexicon, so Run Apertium marks it with an @. It is never sent to HermitCrab (#1669).
+TESTBED_EOL_LU = '^@' + EOL_LEXICAL_UNIT + '$'
 
 translators = []
 app = QApplication.instance()
@@ -212,7 +221,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel']
 #----------------------------------------------------------------
 # Documentation that the user sees:
 docs = {FTM_Name       : _translate("DoHermitCrabSynthesis", "Synthesize Text with HermitCrab"),
-        FTM_Version    : "3.17.2",
+        FTM_Version    : "3.17.3",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("DoHermitCrabSynthesis", "Synthesizes the target text with the tool HermitCrab."),
         FTM_Help       :"",
@@ -470,7 +479,7 @@ def gatherWarnings(result, errorList):
 
             errorList.append((outputLine.strip(), 1))
 
-def produceSynthesisFile(luInfoList, surfaceFormsFile, transferResultsFile, synFile):
+def produceSynthesisFile(luInfoList, unknownLUList, surfaceFormsFile, transferResultsFile, synFile):
     
     errorList = []
 
@@ -494,6 +503,10 @@ def produceSynthesisFile(luInfoList, surfaceFormsFile, transferResultsFile, synF
     
     # Read the results file into a string
     resultsFileStr = fResults.read()
+
+    # Remove the testbed's dummy EOL lexical unit (and the space before it) that ends every test line. It wasn't synthesized (see createHermitCrabParsesFile()), and the
+    # testbed only needs the newline after it to tell the tests apart. In normal text there is no such lexical unit, so this does nothing.
+    resultsFileStr = re.sub(' ?' + re.escape(TESTBED_EOL_LU), '', resultsFileStr)
 
     # Read in the surface forms
     surfaceFormsList = fSurfaceForms.readlines()
@@ -542,8 +555,16 @@ def produceSynthesisFile(luInfoList, surfaceFormsFile, transferResultsFile, synF
             surfaceStr = Utils.capitalizeString(surfaceStr, capCodeList[j])
             newSurfaceList.append(surfaceStr)
 
-        # substitute the Apertium parse with the surface form throughout the target text 
+        # substitute the Apertium parse with the surface form throughout the target text
         resultsFileStr = re.sub(re.escape(originalLUStr), " ".join(newSurfaceList), resultsFileStr)
+
+    # Put the @ words, which weren't sent to HermitCrab, into the text in the same failed-synthesis form HC used to give back for them, %0%^parse$%, capitalized the same way, but
+    # without a warning (#1669). Keeping the form the same means fixUpText()'s clean up and the Live Rule Tester see exactly what they did before. str.replace() rather than re.sub()
+    # because the parse is literal text and could hold a backslash (escaped punctuation), which re.sub() would read as an escape in the replacement string.
+    for (originalLUStr, parseCapList) in unknownLUList:
+
+        newSurfaceList = [Utils.capitalizeString('%0%^' + hcParse + '$%', capCode) for (hcParse, capCode) in parseCapList]
+        resultsFileStr = resultsFileStr.replace(originalLUStr, " ".join(newSurfaceList))
 
     # Handle the sentence punctuation. Replace ^x<sent>$ with just the lemma x
     # This regex looks for a non-% or beg. of string followed by a ^ in order to find the sentence lexical unit. The reason why we need the non-% is because
@@ -565,7 +586,7 @@ def produceSynthesisFile(luInfoList, surfaceFormsFile, transferResultsFile, synF
     fResults.close()
     return errorList
 
-def createHermitCrabParsesFile(masterFile, parsesFile, luInfoList, HCcapitalLemmasMap):
+def createHermitCrabParsesFile(masterFile, parsesFile, luInfoList, unknownLUList, HCcapitalLemmasMap):
 
     errorList = []
 
@@ -603,14 +624,22 @@ def createHermitCrabParsesFile(masterFile, parsesFile, luInfoList, HCcapitalLemm
             continue
         luStr, HCparseStr = parts
 
-        # skip @ words. They have the form: ^@...
-        if HCparseStr[1] == '@':
+        # Skip the testbed's dummy EOL lexical unit. It only marks the end of a test, and produceSynthesisFile() removes it from the text.
+        if luStr == TESTBED_EOL_LU:
 
-            fParses.write('\n')
             continue
 
         # Get the parses
         HCparsesList = re.split(r'\|', HCparseStr)
+
+        # Don't send @ words (not found in the bilingual lexicon) to HermitCrab. HC can't synthesize them and would give a 'glosses not found' warning for each one, but unlinked
+        # or unanalyzed words like proper nouns are often there on purpose (#1669). Save the parses and capitalization codes so produceSynthesisFile() can put them in the text.
+        # These go in neither the parses file nor luInfoList, which keeps the two in step.
+        if luStr.startswith('^@'):
+
+            unknownLUList.append((luStr, [re.split(';', hcparseCombo) for hcparseCombo in HCparsesList]))
+            continue
+
         capCodeList = []
 
         # Get the parse and capitalization code pair
@@ -790,6 +819,7 @@ def synthesizeWithHermitCrab(configMap, HCconfigPath, synFile, parsesFile, maste
     
     errorList = []
     luInfoList = []
+    unknownLUList = []
 
     HCcapitalLemmasMap = getCapitalLemmas(HCconfigPath)
 
@@ -798,7 +828,7 @@ def synthesizeWithHermitCrab(configMap, HCconfigPath, synFile, parsesFile, maste
         errorList.append((_translate("DoHermitCrabSynthesis", 'Unable to open the HC master file.'), 2))
         return errorList
 
-    errorList = createHermitCrabParsesFile(masterFile, parsesFile, luInfoList, HCcapitalLemmasMap)
+    errorList = createHermitCrabParsesFile(masterFile, parsesFile, luInfoList, unknownLUList, HCcapitalLemmasMap)
 
     for triplet in errorList:
 
@@ -806,63 +836,68 @@ def synthesizeWithHermitCrab(configMap, HCconfigPath, synFile, parsesFile, maste
 
             return errorList
 
-    # Call HCSynthesis to produce surface forms. 
-    try:
-        # Do the operation with a dll differently than with the normal exe.
-        if DLLobj:
+    # Call HCSynthesis to produce surface forms, but only if there is something to synthesize. If every word was an @ word (or the testbed EOL), the parses file
+    # is empty. Rather than hand HC an empty file, write an empty surface forms file, so produceSynthesisFile() doesn't read one left over from an earlier run.
+    if not luInfoList:
 
-            DLLobj.LocaleCode = Utils.getInterfaceLangCode()
+        open(surfaceFormsFile, 'w', encoding='utf-8').close()
+    else:
+        try:
+            # Do the operation with a dll differently than with the normal exe.
+            if DLLobj:
 
-            if trace:
-                DLLobj.DoTracing = True
-                DLLobj.ShowTracing = True
+                DLLobj.LocaleCode = Utils.getInterfaceLangCode()
+
+                if trace:
+                    DLLobj.DoTracing = True
+                    DLLobj.ShowTracing = True
+                else:
+                    DLLobj.DoTracing = False
+                    DLLobj.ShowTracing = False
+
+                try:
+                    if (ret := DLLobj.SetGlossFile(parsesFile)) != SUCCESS:
+
+                        errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when setting the gloss file for the HermitCrab Synthesize By Gloss tool (DLL).'), 2))
+                        return errorList
+
+                except Exception as e:
+
+                    errorList.append((_translate("DoHermitCrabSynthesis", 'An exception happened when trying to set the gloss file for the HermitCrab Synthesize By Gloss tool (DLL). Error: {e}').format(e=e), 2))
+                    return errorList
+            
+                try:
+                    if (ret := DLLobj.Process()) != SUCCESS:
+
+                        errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when running the HermitCrab Synthesize By Gloss tool (DLL).'), 2))
+                        return errorList
+            
+                except Exception as e:
+
+                    errorList.append((_translate("DoHermitCrabSynthesis", 'An exception happened when trying to run (by calling Process) the HermitCrab Synthesize By Gloss tool (DLL). Error: {e}').format(e=e), 2))
+                    return errorList
             else:
-                DLLobj.DoTracing = False
-                DLLobj.ShowTracing = False
+                params = [FTPaths.HC_SYNTHESIZE, Utils.getInterfaceLangCode(), '-h', HCconfigPath, '-g', parsesFile, '-o', surfaceFormsFile]
 
-            try:
-                if (ret := DLLobj.SetGlossFile(parsesFile)) != SUCCESS:
+                # We could add a Settings option to allow tracing
+                # If we are to trace the HC synthesis, we need the -t -s parameters
+                if trace:
+                    params.extend(['-t', '-s'])
 
-                    errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when setting the gloss file for the HermitCrab Synthesize By Gloss tool (DLL).'), 2))
-                    return errorList
+                # CREATE_NO_WINDOW because FLExTrans runs under pyw, which has no console, so Windows would otherwise open a console window for the synthesizer that can flash on screen.
+                result = subprocess.run(params, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
 
-            except Exception as e:
-
-                errorList.append((_translate("DoHermitCrabSynthesis", 'An exception happened when trying to set the gloss file for the HermitCrab Synthesize By Gloss tool (DLL). Error: {e}').format(e=e), 2))
-                return errorList
-            
-            try:
-                if (ret := DLLobj.Process()) != SUCCESS:
-
-                    errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when running the HermitCrab Synthesize By Gloss tool (DLL).'), 2))
-                    return errorList
-            
-            except Exception as e:
-
-                errorList.append((_translate("DoHermitCrabSynthesis", 'An exception happened when trying to run (by calling Process) the HermitCrab Synthesize By Gloss tool (DLL). Error: {e}').format(e=e), 2))
-                return errorList
-        else:
-            params = [FTPaths.HC_SYNTHESIZE, Utils.getInterfaceLangCode(), '-h', HCconfigPath, '-g', parsesFile, '-o', surfaceFormsFile]
-
-            # We could add a Settings option to allow tracing
-            # If we are to trace the HC synthesis, we need the -t -s parameters
-            if trace:
-                params.extend(['-t', '-s'])
-
-            # CREATE_NO_WINDOW because FLExTrans runs under pyw, which has no console, so Windows would otherwise open a console window for the synthesizer that can flash on screen.
-            result = subprocess.run(params, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-
-            if result.returncode != 0:
+                if result.returncode != 0:
                 
-                errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when running the HermitCrab Synthesize By Gloss tool.'), 2))
-                errorList.append((result.stderr.decode(), 2))
-                return errorList
+                    errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when running the HermitCrab Synthesize By Gloss tool.'), 2))
+                    errorList.append((result.stderr.decode(), 2))
+                    return errorList
 
-    except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError as e:
 
-        errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when running the HermitCrab Synthesize By Gloss tool.'), 2))
-        errorList.append((e.stderr.decode(), 2))
-        return errorList
+            errorList.append((_translate("DoHermitCrabSynthesis", 'An error happened when running the HermitCrab Synthesize By Gloss tool.'), 2))
+            errorList.append((e.stderr.decode(), 2))
+            return errorList
 
     # Count the # of lexical units
     try:
@@ -879,7 +914,7 @@ def synthesizeWithHermitCrab(configMap, HCconfigPath, synFile, parsesFile, maste
     errorList.append((_translate("DoHermitCrabSynthesis", 'Processing {LUsCount} unique lexical units.').format(LUsCount=LUsCount), 0))
 
     # Produce synthesis file
-    errList = produceSynthesisFile(luInfoList, surfaceFormsFile, transferResultsFile, synFile)
+    errList = produceSynthesisFile(luInfoList, unknownLUList, surfaceFormsFile, transferResultsFile, synFile)
     errorList.extend(errList)
 
     # check for fatal errors
