@@ -5,6 +5,9 @@
 #   SIL International
 #   3/23/25
 #
+#   Version 3.17.1 - 12/3/26 - Ron Lockwood
+#    Fixed getTreeSents storing False instead of the bundle GUID (walrus precedence), which made every TreeTran word fail to match in ExtractSourceText. Added the code description block.
+#
 #   Version 3.17 - 8/26/26 - Ron Lockwood
 #    Bumped version.
 #
@@ -45,7 +48,33 @@
 #   Version 3.13 - 3/10/25 - Ron Lockwood
 #    Initial version. Moved from Utils.py
 #
-#   Functions for getting interlinear data.
+#   OVERVIEW (AI generated, then edited)
+#
+#   This library reads a FLEx interlinear text into FLExTrans's own object model so modules can work with it without touching LCM directly. getInterlinData() walks every analysis
+#   occurrence in the text and builds a TextEntirety of TextParagraphs, TextSentences (one per FLEx segment) and TextWords (see TextClasses.py). ExtractSourceText, LinkSenseTool and
+#   LiveRuleTesterTool all depend on it. It also holds the helpers those modules use to read the TreeTran results file when TreeTran is reordering words.
+#
+#   WORDS AND PUNCTUATION
+#
+#   Each word gets its stems (entries and senses), affix glosses, inflection features from irregularly inflected variants, and surrounding punctuation and spaces. Sentence-final punctuation
+#   (the SentencePunctuation setting) becomes its own TextWord with the plain-text affix 'sent', because it is output as a separate item; other punctuation attaches to a neighboring word.
+#   A word with no analysis gets its surface form as the lemma; a word with a missing sense, MSA or root gets a PART_MISSING / ROOT_MISSING affix and a warning, so the problem stays visible
+#   downstream instead of the word silently disappearing. After the loop, contiguous and then discontiguous complex forms are substituted for their components.
+#
+#   TREETRAN GUIDS
+#
+#   Each TextWord records the GUID of its first stem morph bundle (WfiMorphBundle). The TreeTran results file carries the same GUID in each anaRec's ./mparse/a/root/p element, so
+#   ExtractSourceText can put the FLEx words out in TreeTran's order by GUID lookup. getTreeSents() turns the results file into treeTranSent objects (a GUID list per sentence, ended by
+#   the anaRec that has an Analysis child), and importGoodParsesLog() reads the per-sentence "word count,parsed" log RunTreeTran writes, which says which sentences TreeTran saw at all.
+#   The match only works if the FLEx text is still disambiguated to the same analyses the parses were made from; a re-analyzed word gets a new bundle GUID and will not be found.
+#
+#   CODE STRUCTURE
+#
+#   interlinInfo holds the running state passed between getInterlinData's helpers, and interlinParamsClass the settings initInterlinParams() reads from the config. treeTranSent,
+#   getInsertedWordsList(), importGoodParsesLog(), getTreeSents() and getGuidFromAnaRecord() are the TreeTran helpers. checkForNewSentOrPar(), getSenseNumber(), checkForValidChars(),
+#   getAnalysisObject(), setFlagsAndSpaces(), processInvalidObjError(), handlePunctuationOnlyParagraph() and processPunctuation() are the pieces getInterlinData() calls as it walks the
+#   text; getInterlinData() comes last and is the entry point modules call.
+#
 
 import re
 import os
@@ -253,7 +282,8 @@ def getTreeSents(inputFilename, report):
 
             myTreeSent.setSingleTree(False) # type: ignore
 
-        if currGuid := getGuidFromAnaRecord(anaRec, report) is None:
+        # The parentheses matter: without them := binds last, so currGuid would get the result of 'is None' (False) instead of the GUID, and no TreeTran word would match a FLEx word.
+        if (currGuid := getGuidFromAnaRecord(anaRec, report)) is None:
             
             return None
 
