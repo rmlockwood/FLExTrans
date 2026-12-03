@@ -39,11 +39,12 @@
       <translation>&lt;p&gt;&lt;b&gt;Quelltext:&lt;/b&gt; </translation>
     </message>
     <message>
-      <location filename="../RuleAssistantPy.py" line="437"/>
-      <source>&lt;html&gt;&lt;body&gt;&lt;p&gt;No test data available.&lt;/body&gt;&lt;/html&gt;
-</source>
-      <translation>&lt;html&gt;&lt;body&gt;&lt;p&gt;Keine Testdaten verfügbar.&lt;/body&gt;&lt;/html&gt;
-</translation>
+      <source>No test data available.</source>
+      <translation>Keine Testdaten verfügbar.</translation>
+    </message>
+    <message>
+      <source>The bilingual dictionary file ({file}) was not found. Use the {buildModule} module to create it.</source>
+      <translation>Die zweisprachige Wörterbuchdatei ({file}) wurde nicht gefunden. Verwenden Sie das Modul {buildModule}, um sie zu erstellen.</translation>
     </message>
     <message>
       <location filename="../RuleAssistantPy.py" line="472"/>

@@ -5,6 +5,9 @@
 #   SIL International
 #   September 2023
 #
+#   Version 3.17.3 - 12/3/26 - Ron Lockwood
+#    Fixes #1672. Show the test data page with setHtml() like the rule tree, instead of loading it as a file, so it doesn't show as a black box.
+#
 #   Version 3.17.2 - 12/1/26 - Ron Lockwood
 #    Fixes #1657. Affix menu actions now work on the word that owns the clicked affix, not on the last word clicked.
 #
@@ -127,6 +130,7 @@
 #     (_wordOwningSelectedAffix). Using _selectedWord put a new suffix on whichever word had been clicked last (issue #1657).
 #   - Word numbers tie a target word to its source word. Change number changes only the clicked word in its own phrase (issue #1673); it must not renumber the words in the other phrase.
 #   - Filling the editor fields from a rule fires their change signals. _updating is set while that happens so the handlers don't mark an unchanged rule dirty.
+#   - The test data page is read from its file and given to the view with setHtml(), like the rule tree. load()ing it as a file:// URL could leave it a black box until the window moved (#1672).
 #   - Edits change the model in memory and call _markDirty() (adds "*" to the title) and _refreshRuleView() to redraw the tree. Nothing is written until a Save button or the close prompt.
 #
 #   CODE STRUCTURE
@@ -467,10 +471,12 @@ class RuleAssistantWindow(QMainWindow):
         # Populate rule list
         self._populateRuleList()
 
-        # Load test data
+        # Load the test data page. Give it to the view as HTML with the same qrc base URL the rule tree uses, rather than load()ing it as a file:// URL. Loaded as a file it could show as a
+        # black box until the window was moved or resized (issue #1672), while the rule tree, given its HTML this way, always painted. The page is self-contained, so no file base is needed.
         if self.testDataFile and Path(self.testDataFile).exists():
 
-            self.testDataView.load(QUrl.fromLocalFile(self.testDataFile))
+            testDataHtml = Path(self.testDataFile).read_text(encoding='utf-8')
+            self.testDataView.setHtml(testDataHtml, QUrl("qrc:///"))
 
         self._dirty = False
 
