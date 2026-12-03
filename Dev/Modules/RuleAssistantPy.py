@@ -5,6 +5,9 @@
 #   SIL International
 #   9/11/23
 #
+#   Version 3.17.3 - 12/3/26 - Ron Lockwood
+#    Fixes #1672. When the bilingual dictionary hasn't been built, the test data page now says so and tells the user to run Build Bilingual Lexicon.
+#
 #   Version 3.17.2 - 10/20/26 - Ron Lockwood
 #    Fixes #1639. Run lt-comp and lt-proc with CREATE_NO_WINDOW so no console window flashes when FLExTrans runs under pyw.
 #
@@ -80,7 +83,8 @@
 #   To give the user something concrete to look at, GetTestDataFile() takes the source text named in the settings, writes its interlinear data out in Apertium stream format, compiles the bilingual
 #   dictionary with lt-comp and runs the text through it with lt-proc, then writes the first 30 non-blank lines as colored source → target lexical units in HTML. This is best effort only: if the
 #   source text or bilingual dictionary setting is missing, the dictionary hasn't been built, the text isn't found, or anything fails while writing, a "No test data available." page is written
-#   instead and the Rule Assistant still runs. ProcessLine() is a small hand-written parser of the lt-proc output that yields each lexical unit's source reading paired with its first target reading.
+#   instead and the Rule Assistant still runs. GenerateTestDataFile() returns a (success, hint) pair; when the bilingual dictionary hasn't been built, the hint says so and names the Build
+#   Bilingual Lexicon module, and it goes on that page too, because the Rule Assistant window covers the FlexTools report where the matching warning appears (issue #1672). ProcessLine() is a small hand-written parser of the lt-proc output that yields each lexical unit's source reading paired with its first target reading.
 #
 #   TARGET PROJECT AND ONE PROJECT MODE
 #
@@ -110,6 +114,7 @@
 
 from RuleAssistantMainWindow import RuleAssistantWindow
 
+import html
 import os
 import subprocess
 import re
@@ -130,6 +135,7 @@ import ReadConfig
 import CreateApertiumRules
 import FTPaths
 from RunApertium import docs as RunApertDocs
+from ExtractBilingualLexicon import docs as ExtrBilingDocs
 from TextClasses import TextEntirety
 
 from SIL.LCModel import ( # type: ignore
@@ -152,7 +158,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'CreateApertiumRules'
 # Documentation that the user sees:
 descr = _translate("RuleAssistant", """This module runs a tool which let's you create transfer rules.""")
 docs = {FTM_Name       : _translate("RuleAssistant", "Rule Assistant"),
-        FTM_Version    : "3.17.2",
+        FTM_Version    : "3.17.3",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("RuleAssistant", "Runs a tool for creating transfer rules."),
         FTM_Help       : "",
@@ -392,12 +398,15 @@ def GenerateTestDataFile(report, DB, configMap, fhtml):
     # missing - this also narrows bidixDix to a non-None str for the subprocess call further down.
     if not (sourceText and bidixDix):
 
-        return False
+        return False, ''
 
+    # The usual reason for no test data: the bilingual lexicon hasn't been built yet. Say so on the test data page itself as well as in the FlexTools report, since the Rule Assistant window
+    # covers the report and the user may never see the warning there (issue #1672).
     if not os.path.isfile(bidixDix):
 
         report.Warning(_translate('RuleAssistant', 'Bilingual dictionary not found. Build the bilingual dictionary to see test data in the {ruleAssistant}.').format(ruleAssistant=docs[FTM_Name]))
-        return False
+        hint = _translate('RuleAssistant', 'The bilingual dictionary file ({file}) was not found. Use the {buildModule} module to create it.')
+        return False, hint.format(file=Utils.shortenPathForDisplay(bidixDix), buildModule=ExtrBilingDocs[FTM_Name])
 
     bidixBin = os.path.join(FTPaths.BUILD_DIR, 'bilingual.bin')
     content = None
@@ -410,13 +419,13 @@ def GenerateTestDataFile(report, DB, configMap, fhtml):
             break
     else:
         report.Error(_translate('RuleAssistant', "The text named '%s' was not found.") % sourceText)
-        return False
+        return False, ''
 
     params = InterlinData.initInterlinParams(configMap, report, content)
 
     if params is None:
 
-        return False
+        return False, ''
 
     # getInterlinData is dynamically typed (returns object), so cast to its real type for the .write() call below.
     text = cast(TextEntirety, InterlinData.getInterlinData(DB, report, params))
@@ -434,7 +443,7 @@ def GenerateTestDataFile(report, DB, configMap, fhtml):
     if not os.path.isfile(bidixBin):
 
         report.Warning(_translate('RuleAssistant', 'Compiled bilingual dictionary not found. There was an error compiling the bilingual dictionary.'))
-        return False
+        return False, ''
 
     ftgt = os.path.join(FTPaths.BUILD_DIR, Utils.RULE_ASSISTANT_TARGET_TEST_DATA_FILE)
     subprocess.run([os.path.join(FTPaths.TOOLS_DIR, 'lt-proc.exe'), '-b', bidixBin, fsrc, ftgt], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -479,19 +488,28 @@ def GenerateTestDataFile(report, DB, configMap, fhtml):
 
     except Exception as e:
 
-        return False
+        return False, ''
 
-    return True
+    return True, ''
 
 def GetTestDataFile(report, DB, configMap):
 
     fhtml = os.path.join(FTPaths.BUILD_DIR, Utils.RULE_ASSISTANT_DISPLAY_DATA_FILE)
 
-    if not GenerateTestDataFile(report, DB, configMap, fhtml):
+    success, hint = GenerateTestDataFile(report, DB, configMap, fhtml)
+
+    # Fall back to a short page, plus a line saying what to do about it when we know why there's no data (e.g. the bilingual dictionary hasn't been built).
+    if not success:
 
         with open(fhtml, 'w', encoding='utf-8') as fout:
 
-            fout.write(_translate('RuleAssistant', '<html><body><p>No test data available.</body></html>\n'))
+            fout.write('<html><head><meta charset="utf-8"></head><body><p>' + _translate('RuleAssistant', 'No test data available.') + '</p>')
+
+            if hint:
+
+                fout.write('<p>' + html.escape(hint) + '</p>')
+
+            fout.write('</body></html>\n')
 
     return fhtml
 
