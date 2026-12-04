@@ -103,5 +103,20 @@
       <source>A lemma or its grammatical category is blank in this test. Fill it in before saving.&lt;br&gt;&lt;br&gt;&lt;b&gt;Source Text:&lt;/b&gt; {sourceText}&lt;br&gt;&lt;b&gt;Expected Result:&lt;/b&gt; {expectedResult}&lt;br&gt;&lt;b&gt;Comment:&lt;/b&gt; {comment}</source>
       <translation>Un lemme ou sa catégorie grammaticale est vide dans ce test. Remplissez-le avant d'enregistrer.&lt;br&gt;&lt;br&gt;&lt;b&gt;Texte source :&lt;/b&gt; {sourceText}&lt;br&gt;&lt;b&gt;Résultat attendu :&lt;/b&gt; {expectedResult}&lt;br&gt;&lt;b&gt;Commentaire :&lt;/b&gt; {comment}</translation>
     </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="982"/>
+      <source>Started over from the top.</source>
+      <translation>Reprise depuis le début.</translation>
+    </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="988"/>
+      <source>No expected result contains "{searchText}".</source>
+      <translation>Aucun résultat attendu ne contient "{searchText}".</translation>
+    </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="1024"/>
+      <source>The test selected in the log is no longer in the testbed.</source>
+      <translation>Le test sélectionné dans le journal ne se trouve plus dans le fichier test.</translation>
+    </message>
   </context>
 </TS>

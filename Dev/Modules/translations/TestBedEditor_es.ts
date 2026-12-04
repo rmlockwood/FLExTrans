@@ -103,5 +103,20 @@
       <source>A lemma or its grammatical category is blank in this test. Fill it in before saving.&lt;br&gt;&lt;br&gt;&lt;b&gt;Source Text:&lt;/b&gt; {sourceText}&lt;br&gt;&lt;b&gt;Expected Result:&lt;/b&gt; {expectedResult}&lt;br&gt;&lt;b&gt;Comment:&lt;/b&gt; {comment}</source>
       <translation>Un lema o su categoría gramatical está en blanco en esta prueba. Complétalo antes de guardar.&lt;br&gt;&lt;br&gt;&lt;b&gt;Texto fuente:&lt;/b&gt; {sourceText}&lt;br&gt;&lt;b&gt;Resultado esperado:&lt;/b&gt; {expectedResult}&lt;br&gt;&lt;b&gt;Comentario:&lt;/b&gt; {comment}</translation>
     </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="982"/>
+      <source>Started over from the top.</source>
+      <translation>Se volvió a empezar desde arriba.</translation>
+    </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="988"/>
+      <source>No expected result contains "{searchText}".</source>
+      <translation>Ningún resultado esperado contiene "{searchText}".</translation>
+    </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="1024"/>
+      <source>The test selected in the log is no longer in the testbed.</source>
+      <translation>La prueba seleccionada en el registro ya no está en el banco de pruebas.</translation>
+    </message>
   </context>
 </TS>

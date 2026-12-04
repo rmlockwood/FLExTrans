@@ -5,6 +5,9 @@
 #   SIL International
 #   12/24/2022
 #
+#   Version 3.17.13 - 12/4/26 - Ron Lockwood
+#    Fixes #1665. Keep the old test's id when a test is overwritten so testbed runs still match it.
+#
 #   Version 3.17.12 - 10/20/26 - Ron Lockwood
 #    Added refreshLexicalUnitList so the Testbed Editor can revalidate a test after rewriting its lexical units.
 #
@@ -104,7 +107,8 @@
 #   Editor tool. The file can still be edited by hand in XMLmind XML Editor, but that is no longer the preferred way, so the file carries an ATTENTION comment saying so.
 #
 #   Besides its lexical units and its expected result, a test carries a uuid, the name of the source text the words came from, an is_valid flag with the reason when it is not valid, optionally a
-#   comment the user wrote about it, and - filled in after a run - the actual result and the transfer rules that fired for it.
+#   comment the user wrote about it, and - filled in after a run - the actual result and the transfer rules that fired for it. The uuid is what ties a test in a run back to the test in the testbed
+#   (the Testbed Log Viewer uses it to open the Testbed Editor at a test), so overwriteInTestbed() gives the updated test the id of the one it replaces.
 #
 #   THE TWO FILES
 #
@@ -1126,10 +1130,14 @@ class FLExTransTestbedXMLObject():
         
         # loop through all the tests until we get a match
         for i, testNode  in enumerate(list(self.__testsNode)):
-            # when we find it, remove it and replace with the new 
+            # when we find it, remove it and replace with the new
             currId = testNode.attrib[ID]
             if currId == oldId:
                 newNode = newTestObj.getTestNode()
+
+                # The new test is the same test updated, so give it the old test's id rather than the new one it was built with. The id is how a test in a testbed run (in the
+                # testbed results file) is matched to the test in the testbed, e.g. when the Testbed Log Viewer opens the Testbed Editor at the test the user selected.
+                newNode.attrib[ID] = oldId
                 self.__testsNode.insert(i, newNode)
                 self.__testsNode.remove(testNode)
                 break

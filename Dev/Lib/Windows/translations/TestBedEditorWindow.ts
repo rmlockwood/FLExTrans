@@ -68,5 +68,25 @@
         <source>Edit Transfer Rules</source>
         <translation>Modifier les règles de transfert</translation>
     </message>
+    <message>
+        <location filename="../TestBedEditorWindow.py" line="146"/>
+        <source>Find Expected Result:</source>
+        <translation>Rechercher le résultat attendu :</translation>
+    </message>
+    <message>
+        <location filename="../TestBedEditorWindow.py" line="147"/>
+        <source>Type part of an expected result to go to the first test that contains it. Press Enter or click Find Next to go to the next one.</source>
+        <translation>Tapez une partie d'un résultat attendu pour aller au premier test qui la contient. Appuyez sur Entrée ou cliquez sur Rechercher le suivant pour aller au suivant.</translation>
+    </message>
+    <message>
+        <location filename="../TestBedEditorWindow.py" line="148"/>
+        <source>Text to find in the expected results (Ctrl+F)</source>
+        <translation>Texte à rechercher dans les résultats attendus (Ctrl+F)</translation>
+    </message>
+    <message>
+        <location filename="../TestBedEditorWindow.py" line="149"/>
+        <source>Find Next</source>
+        <translation>Rechercher le suivant</translation>
+    </message>
 </context>
 </TS>
