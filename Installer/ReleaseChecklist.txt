@@ -75,6 +75,12 @@ Switching to a newer version of Python
 -Change the .bat files in the InstallerResources\Launcher folder to the updated version. E.g. pyw -3.13 and py -3.13
 -Change the command.bat (in InstallerResources) to the updated version. E.g. py -3.13
 -Change the GitHub CI script to use py -3.xx instead of the existing version.
+-Check the phone app's copy of Python's string methods (Dev\FTtranslator\offline\PyStr.cs and FullCase.cs) against the new Python, since a new Python can bring new Unicode case mappings:
+ -In Dev\FTtranslator\offline\tests run: py -3.xx make_unicode_fixture.py (it rewrites fixtures\unicode\python-str.json)
+ -Then run: dotnet test --filter PythonStrForEveryCodePoint
+ -If it says the Unicode version differs, look over the tables at the top of PyStr.cs and FullCase.cs, then change UnicodeVersion in PyStr.cs to the new version.
+ -If it lists code points that differ, add or fix those entries in the tables at the top of PyStr.cs (title, isupper, islower, isspace, splitlines) or FullCase.cs (upper, lower) until the test passes.
+ -Commit the new python-str.json with any table changes.
 
 Switching to a newer version of PyQt
 ====================================

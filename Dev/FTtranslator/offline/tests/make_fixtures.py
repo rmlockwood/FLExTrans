@@ -5,20 +5,24 @@
 #   SIL International
 #   11/6/26
 #
+#   Version 3.17.1 - 12/3/26 - Ron Lockwood
+#    Also writes fixtures/unicode with make_unicode_fixture.py.
+#
 #   Version 3.17 - 11/6/26 - Ron Lockwood
 #    Initial version. Makes the expected output of FTOffline's unit-test fixtures with the Python offline translator.
 #
 #   OVERVIEW (AI generated, then edited)
 #
 #   The unit tests (FixtureTests.cs) check the C# port against the Python translator on small fixtures that can be committed, since they use only FTT-Scratch, the test pair whose bundle is
-#   already in the repo (deploy/bundle). Two kinds:
+#   already in the repo (deploy/bundle). Three kinds:
 #
 #    - fixtures/ftt-scratch/texts/*.txt are translated by the Python offline translator from deploy/bundle, and every step is saved in fixtures/ftt-scratch/stages (make_stages.py's format),
 #      which the test compares step by step, as ftoffline check does.
 #    - fixtures/textout holds a Text Out rules file written to exercise what TextOutRules.cs has to get right (\w with a ZWNJ, \b, \Z, full case mapping, Greek final sigma, an inactive
 #      rule, a rule that fails), and an input. textout.py's result goes in expected.txt and its message in expected-message.txt, and error.xml's in error-message.txt.
+#    - fixtures/unicode/python-str.json records this Python's str methods for every code point (make_unicode_fixture.py), which PyStr.cs and FullCase.cs must reproduce.
 #
-#   Run it again after changing a fixture, or deploy/bundle, or the Python translator, and commit what it writes with the change.
+#   Run it again after changing a fixture, or deploy/bundle, or the Python translator, or after upgrading Python, and commit what it writes with the change.
 #
 #   TRAPS
 #
@@ -27,7 +31,7 @@
 #
 #   CODE STRUCTURE
 #
-#   makeTextOut() writes the Text Out expectations; main() does those and runs make_stages.py for FTT-Scratch.
+#   makeTextOut() writes the Text Out expectations; main() does those, the Unicode fixture with make_unicode_fixture.makeUnicode(), and runs make_stages.py for FTT-Scratch.
 #
 
 import subprocess
@@ -42,6 +46,7 @@ FIXTURES = TESTS / "fixtures"
 sys.path.insert(0, str(FTT))
 
 from fttranslator.textout import TextOutRules
+from make_unicode_fixture import makeUnicode
 
 def makeTextOut():
     '''textout.py's results for fixtures/textout. See the OVERVIEW above.'''
@@ -64,6 +69,7 @@ def makeTextOut():
 def main():
 
     makeTextOut()
+    makeUnicode()
     stagesDir = FIXTURES / "ftt-scratch" / "stages"
     texts = sorted(str(path) for path in (FIXTURES / "ftt-scratch" / "texts").glob("*.txt"))
     subprocess.run([sys.executable, str(TESTS / "make_stages.py"), str(FTT / "deploy" / "bundle"), str(stagesDir)] + texts, check=True)

@@ -4,6 +4,9 @@
 // SIL International
 // 11/6/26
 //
+// Version 3.17.1 - 12/3/26 - Ron Lockwood
+//  Added UnicodeVersion, which the every-code-point test checks against the Python fixture.
+//
 // Version 3.17 - 11/6/26 - Ron Lockwood
 //  Initial version. Python's str methods in C#, for the ports of the offline translator's Python files.
 //
@@ -19,6 +22,12 @@
 // The constants below were generated on 11/6/26 from Python 3.13 (Unicode 15.1) with a script that lists, for every code point, where title() differs from upper() and where isupper() and
 // islower() differ from the Lu and Ll categories; the rest is .NET's own Unicode data (Unicode 15.0 in .NET 8), which agrees with Python's elsewhere. Python's upper() and lower() are in
 // FullCase.cs.
+//
+// KEEPING THEM CURRENT
+//
+// tests/make_unicode_fixture.py records what Python does for every code point, and FixtureTests.PythonStrForEveryCodePoint() compares this file and FullCase.cs with it, code point by code point.
+// A .NET upgrade that changes its Unicode data fails that test at once; a Python upgrade fails it when the fixture is made again with the new Python. The fixture's Unicode version must also
+// equal UnicodeVersion, so a newer Python fails the test even when nothing differs: check the tables, then bump the constant.
 //
 // INDEXES
 //
@@ -38,6 +47,9 @@ namespace FTtranslator.Offline;
 
 public static class PyStr
 {
+	// The Unicode version of the Python the tables below were checked against (see KEEPING THEM CURRENT)
+	public const string UnicodeVersion = "15.1.0";
+
 	// Characters whose title case is themselves although their upper case isn't (Georgian Mkhedruli, the Dž-type digraphs, Greek with prosgegrammeni)
 	const string TitleIsSelf =
 		"01C5 01C8 01CB 01F2 10D0-10FA 10FD-10FF 1F88-1F8F 1F98-1F9F 1FA8-1FAF 1FBC 1FCC 1FFC";
