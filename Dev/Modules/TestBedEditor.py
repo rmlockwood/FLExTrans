@@ -3,6 +3,9 @@
 #
 #   Lærke Roager Jespersen
 #
+#   Version 3.17.30 - 12/4/26 - Ron Lockwood
+#    Fixes #1664. Added a search box that finds tests by their expected result and selects the matching test.
+#
 #   Version 3.17.29 - 10/20/26 - Ron Lockwood
 #    Revalidate the tests against the source project on Save so a fixed test no longer shows as invalid.
 #
@@ -132,14 +135,21 @@
 # the tree's viewport changes width (an event filter on the viewport, not the tree: the viewport is resized after the tree's own resize event). Once the user drags the column themselves it is left
 # alone; autoSizingColumns is what lets _onSectionResized tell their drag from our own resizes. Any cell too narrow for its text shows the full text as a tooltip (showToolTipIfCutOff).
 #
+# SEARCHING
+#
+# The search box above the tree finds a test by its expected result. Typing searches as you go, starting at the current test itself, so adding a letter keeps the current match if it still
+# matches; Enter and Find Next start at the test after the current one. Either way the search wraps past the last test, and the status label says when it did or when nothing matched. The match
+# is a substring match on the tree's text, not the test objects, so unsaved edits are found, and both sides go through normalizeForSearch (NFD and case-folded) so the composed form of the testbed
+# doesn't matter. The matching test's Expected Result cell is made current, but focus stays in the search box so Enter keeps going to the next match. Ctrl+F puts the cursor in the search box.
+#
 # CODE STRUCTURE
 #
-# setDirectionFromText and showToolTipIfCutOff are helpers both delegates call, from initStyleOption and helpEvent respectively. LexicalUnitColumnDelegate is the completion delegate for
+# setDirectionFromText and showToolTipIfCutOff are helpers both delegates call, from initStyleOption and helpEvent respectively; normalizeForSearch is the search's text folding. LexicalUnitColumnDelegate is the completion delegate for
 # the lexical unit columns, plus per-cell text direction (except Source/Lemma) and the invalid reason painting. ChildRowReadOnlyDelegate keeps the Expected Result and Comment columns
 # read-only on lexical unit rows and sets each cell's text direction. Main.__init__ mirrors the tree for a right-to-left source, loads the tree and connects controls. _loadTree creates rows from
 # the model, calls _showTestValidity on each test and fits the columns to their contents. _fitHeaderText makes the header tall enough, and each column wide
 # enough, for its bold header text, then re-fits Expected Result. _fitExpectedColumn, _onSectionResized and eventFilter handle the Expected Result width (see COLUMN WIDTHS). _addTest creates and
-# appends a new test. _deleteTest removes the selected test after confirmation. _onItemChanged tracks edits and re-fits Expected Result when one changes. save first calls _findBlankLexicalUnit
+# appends a new test. _onSearchTextChanged and _findNextTest call _findTest (see SEARCHING); _focusSearchBox handles Ctrl+F. _deleteTest removes the selected test after confirmation. _onItemChanged tracks edits and re-fits Expected Result when one changes. save first calls _findBlankLexicalUnit
 # and refuses to write if any lexical unit row has a blank lemma or grammatical category; otherwise it writes all rows, revalidates the tests, writes the file and calls _showTestValidity on
 # every test row. closeEvent handles unsaved changes and keeps the window open if that save
 # is refused. _editTransferRules opens the transfer rules file (Transfer Rules File setting, read in MainFunction) in XMLmind XML Editor, just as the Live Rule Tester's Edit Transfer Rules button does.
@@ -154,14 +164,15 @@ import html
 import os
 from subprocess import call
 from typing import Optional
+import unicodedata
 import xml.etree.ElementTree as ET
 
-from PyQt6.QtWidgets import (QApplication, QDialog, QDialogButtonBox,
+from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogButtonBox,
                              QFormLayout, QLineEdit, QMainWindow, QMenu,
                              QStyle, QStyledItemDelegate, QToolTip, QTreeWidgetItem,
                              QMessageBox)
 from PyQt6.QtCore import QCoreApplication, QEvent, QRect, Qt
-from PyQt6.QtGui import QAction, QCloseEvent, QFont, QFontMetrics, QBrush, QColor, QIcon, QPalette
+from PyQt6.QtGui import QAction, QCloseEvent, QFont, QFontMetrics, QBrush, QColor, QIcon, QKeySequence, QPalette, QShortcut
 
 from flextoolslib import (
     FlexToolsModuleClass,
@@ -202,7 +213,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'Testbed', 'TestbedVa
 
 docs = {
     FTM_Name:        _translate("TestBedEditor", "Testbed Editor"),
-    FTM_Version:     "3.17.29",
+    FTM_Version:     "3.17.30",
     FTM_ModifiesDB:  False,
     FTM_Synopsis:    _translate("TestBedEditor", "View and edit tests in the testbed."),
     FTM_Help:        "",
@@ -280,6 +291,11 @@ def showToolTipIfCutOff(delegate, event, view, option, index):
         QToolTip.hideText()
 
     return True
+
+def normalizeForSearch(text):
+
+    # Put text in a form for searching: decomposed (NFD), so precomposed and decomposed forms of the same letters compare equal, and case-folded, so the search ignores case.
+    return unicodedata.normalize('NFD', text).casefold()
 
 class LexicalUnitColumnDelegate(CompleterDelegate):
 
@@ -456,6 +472,13 @@ class Main(QMainWindow):
         self.ui.closeButton.clicked.connect(self.close)
         self.ui.editTransferRulesButton.clicked.connect(self._editTransferRules)
         self.ui.deleteButton.setEnabled(False)
+
+        # Searching the expected results (see SEARCHING). Typing searches from the current test on; Enter and Find Next go on to the next match. Ctrl+F puts the cursor in the search box.
+        self.ui.searchEdit.textChanged.connect(self._onSearchTextChanged)
+        self.ui.searchEdit.returnPressed.connect(self._findNextTest)
+        self.ui.findNextButton.clicked.connect(self._findNextTest)
+        findShortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Find), self)
+        findShortcut.activated.connect(self._focusSearchBox)
 
         # Sort the completion lists case-insensitively so e.g. zu1.1 sits right after Zu1.1 instead of after every capitalized word. The second key element breaks ties so the
         # capitalized form consistently comes first.
@@ -892,6 +915,77 @@ class Main(QMainWindow):
             parentItem = testItem.parent()
 
         return testItem
+
+    # ------------------------------------------------------------------
+    # Search
+    # ------------------------------------------------------------------
+
+    def _focusSearchBox(self):
+
+        # Ctrl+F: put the cursor in the search box with its text selected, so typing replaces the last search.
+        self.ui.searchEdit.setFocus()
+        self.ui.searchEdit.selectAll()
+
+    def _onSearchTextChanged(self, text):
+
+        # Search as the user types. Start at the current test rather than the one after it, so adding a letter keeps the current match if it still matches.
+        self._findTest(startOffset=0)
+
+    def _findNextTest(self):
+
+        # Enter or Find Next: go on to the next test that matches, after the current one.
+        self._findTest(startOffset=1)
+
+    def _findTest(self, startOffset):
+
+        tree = self.ui.treeWidget
+        searchText = self.ui.searchEdit.text()
+
+        # An empty search box isn't a search, so just clear any message left by the last one.
+        if not searchText:
+
+            self.ui.searchStatusLabel.setText('')
+            return
+
+        # Match without regard to case, and decompose both strings so text typed with precomposed characters still matches a testbed stored decomposed (or the other way round).
+        searchKey = normalizeForSearch(searchText)
+        testCount = tree.topLevelItemCount()
+        currentTestItem = self._getSelectedTestItem()
+
+        # Start at the current test (or the one after it), or at the top if no test is selected. The search wraps around past the last test.
+        if currentTestItem is None:
+
+            startRow = 0
+        else:
+            startRow = tree.indexOfTopLevelItem(currentTestItem) + startOffset
+
+        for step in range(testCount):
+
+            row = (startRow + step) % testCount
+            testItem = tree.topLevelItem(row)
+
+            # The stubs type topLevelItem() as Optional; it can't be None for an index within topLevelItemCount(), but skip it if it ever is.
+            if testItem is None:
+
+                continue
+
+            # Search the text in the tree rather than the test object, so expected results the user has edited but not saved are found too.
+            if searchKey in normalizeForSearch(testItem.text(COL_EXPECTED)):
+
+                # Select the test's Expected Result cell and scroll it to the middle of the view. Focus stays in the search box so pressing Enter again finds the next match.
+                tree.setCurrentItem(testItem, COL_EXPECTED)
+                tree.scrollToItem(testItem, QAbstractItemView.ScrollHint.PositionAtCenter)
+
+                # Say so when the search went past the last test and started again from the top, so the user knows they've seen every match.
+                if startRow + step >= testCount:
+
+                    self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'Started over from the top.'))
+                else:
+                    self.ui.searchStatusLabel.setText('')
+
+                return
+
+        self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'No expected result contains "{searchText}".').format(searchText=searchText))
 
     def _deleteTest(self):
         testItem = self._getSelectedTestItem()
