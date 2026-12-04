@@ -113,5 +113,10 @@
       <source>No expected result contains "{searchText}".</source>
       <translation>Kein erwartetes Ergebnis enthält "{searchText}".</translation>
     </message>
+    <message>
+      <location filename="../TestBedEditor.py" line="1024"/>
+      <source>The test selected in the log is no longer in the testbed.</source>
+      <translation>Der im Protokoll ausgewählte Test ist nicht mehr im Testbed.</translation>
+    </message>
   </context>
 </TS>

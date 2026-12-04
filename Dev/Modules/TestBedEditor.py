@@ -3,6 +3,9 @@
 #
 #   Lærke Roager Jespersen
 #
+#   Version 3.17.31 - 12/4/26 - Ron Lockwood
+#    Fixes #1665. Open at the test selected in the Testbed Log Viewer when called from its Edit Testbed button.
+#
 #   Version 3.17.30 - 12/4/26 - Ron Lockwood
 #    Fixes #1664. Added a search box that finds tests by their expected result and selects the matching test.
 #
@@ -142,6 +145,12 @@
 # is a substring match on the tree's text, not the test objects, so unsaved edits are found, and both sides go through normalizeForSearch (NFD and case-folded) so the composed form of the testbed
 # doesn't matter. The matching test's Expected Result cell is made current, but focus stays in the search box so Enter keeps going to the next match. Ctrl+F puts the cursor in the search box.
 #
+# OPENING AT A TEST
+#
+# The Testbed Log Viewer's Edit Testbed button passes MainFunction the id of the test selected in the log (testIDToSelect), and selectTest selects and centers the test with that id once the
+# window is shown. A run in the log holds a copy of the testbed, so its tests carry the same ids as the testbed file (the Live Rule Tester keeps a test's id when it overwrites the test). If the
+# test has been deleted since that run, the search status label says so and the editor opens as usual. Run any other way, MainFunction gets no id and the editor opens at the top.
+#
 # CODE STRUCTURE
 #
 # setDirectionFromText and showToolTipIfCutOff are helpers both delegates call, from initStyleOption and helpEvent respectively; normalizeForSearch is the search's text folding. LexicalUnitColumnDelegate is the completion delegate for
@@ -149,7 +158,7 @@
 # read-only on lexical unit rows and sets each cell's text direction. Main.__init__ mirrors the tree for a right-to-left source, loads the tree and connects controls. _loadTree creates rows from
 # the model, calls _showTestValidity on each test and fits the columns to their contents. _fitHeaderText makes the header tall enough, and each column wide
 # enough, for its bold header text, then re-fits Expected Result. _fitExpectedColumn, _onSectionResized and eventFilter handle the Expected Result width (see COLUMN WIDTHS). _addTest creates and
-# appends a new test. _onSearchTextChanged and _findNextTest call _findTest (see SEARCHING); _focusSearchBox handles Ctrl+F. _deleteTest removes the selected test after confirmation. _onItemChanged tracks edits and re-fits Expected Result when one changes. save first calls _findBlankLexicalUnit
+# appends a new test. _onSearchTextChanged and _findNextTest call _findTest (see SEARCHING); _focusSearchBox handles Ctrl+F. selectTest is called by MainFunction (see OPENING AT A TEST). _deleteTest removes the selected test after confirmation. _onItemChanged tracks edits and re-fits Expected Result when one changes. save first calls _findBlankLexicalUnit
 # and refuses to write if any lexical unit row has a blank lemma or grammatical category; otherwise it writes all rows, revalidates the tests, writes the file and calls _showTestValidity on
 # every test row. closeEvent handles unsaved changes and keeps the window open if that save
 # is refused. _editTransferRules opens the transfer rules file (Transfer Rules File setting, read in MainFunction) in XMLmind XML Editor, just as the Live Rule Tester's Edit Transfer Rules button does.
@@ -192,7 +201,7 @@ from Testbed import (FlexTransTestbedFile, SENT,
                      TARGET_OUTPUT, EXPECTED_RESULT, LexicalUnit,
                      TestbedTestXMLObject, LEMMA_COLOR, GRAM_CAT_COLOR,
                      AFFIX_COLOR, PUNC_COLOR, NOT_FOUND_COLOR,
-                     TAG_BEFORE_EDITOR_SAVE)
+                     TAG_BEFORE_EDITOR_SAVE, ID)
 
 from TestBedEditorWindow import Ui_TestBedEditorWindow
 
@@ -213,7 +222,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'Testbed', 'TestbedVa
 
 docs = {
     FTM_Name:        _translate("TestBedEditor", "Testbed Editor"),
-    FTM_Version:     "3.17.30",
+    FTM_Version:     "3.17.31",
     FTM_ModifiesDB:  False,
     FTM_Synopsis:    _translate("TestBedEditor", "View and edit tests in the testbed."),
     FTM_Help:        "",
@@ -987,6 +996,33 @@ class Main(QMainWindow):
 
         self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'No expected result contains "{searchText}".').format(searchText=searchText))
 
+    def selectTest(self, testID):
+
+        # Select the test with the given id and scroll it to the middle of the view. The Testbed Log Viewer's Edit Testbed button uses this to open the editor at the test the user selected there;
+        # a test in a testbed run carries the same id as the test in the testbed file. Call it once the window is shown, so the view knows its real height when it centers the test.
+        tree = self.ui.treeWidget
+
+        for row in range(tree.topLevelItemCount()):
+
+            testItem = tree.topLevelItem(row)
+
+            # The stubs type topLevelItem() as Optional; it can't be None for an index within topLevelItemCount(), but skip it if it ever is.
+            if testItem is None:
+
+                continue
+
+            testObj = testItem.data(COL_SOURCE, Qt.ItemDataRole.UserRole)
+
+            if testObj.getTestNode().attrib.get(ID) == testID:
+
+                tree.setCurrentItem(testItem, COL_SOURCE)
+                tree.scrollToItem(testItem, QAbstractItemView.ScrollHint.PositionAtCenter)
+                tree.setFocus()
+                return
+
+        # The test may have been deleted since that testbed run, so say why the editor didn't go to it.
+        self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'The test selected in the log is no longer in the testbed.'))
+
     def _deleteTest(self):
         testItem = self._getSelectedTestItem()
 
@@ -1270,7 +1306,7 @@ class Main(QMainWindow):
                 return
         event.accept()
 
-def MainFunction(DB, report, modifyAllowed):
+def MainFunction(DB, report, modifyAllowed, testIDToSelect=None):
 
     translators = []
     app = QApplication.instance()
@@ -1303,6 +1339,12 @@ def MainFunction(DB, report, modifyAllowed):
 
     window = Main(testObjList, testbedFileObj, report, DB, transferRulesFile)
     window.show()
+
+    # The Testbed Log Viewer passes the id of the test selected in the log; select that test. This comes after show() so the test is centered in the view at its real size.
+    if testIDToSelect:
+
+        window.selectTest(testIDToSelect)
+
     app.exec()
 
 

@@ -5,6 +5,9 @@
 #   SIL International
 #   6/22/18
 #
+#   Version 3.17.7 - 12/4/26 - Ron Lockwood
+#    Fixes #1665. The Edit Testbed button opens the Testbed Editor at the test selected in the log.
+#
 #   Version 3.17.6 - 10/6/26 - Ron Lockwood
 #    Added an Edit Transfer Rules button that opens the transfer rules file in XMLmind, the same as the Live Rule Tester's button.
 #
@@ -91,7 +94,8 @@
 #   This module shows the results of testbed runs. Each run is one line of a tree - when it started and how it came out - and opening it up shows the individual tests, each with the source lexical
 #   units that went in, the target text that was expected and the target text that actually came out. Opening a test up further shows the comment the user wrote for it and the transfer rules that
 #   fired while it was being translated. Nothing here is edited: the module only reads the testbed results file (Testbed Results File setting) that Start Testbed and End Testbed write between them.
-#   The Edit Testbed button is for editing: it closes the viewer, runs the Testbed Editor module on the testbed file, and brings the viewer back up once the editor is closed. The Edit Transfer Rules
+#   The Edit Testbed button is for editing: it closes the viewer, runs the Testbed Editor module on the testbed file, and brings the viewer back up once the editor is closed. If a test (or a row
+#   under one) is selected, the editor opens with that test selected; it finds it by the test's id, which a run's copy of the testbed shares with the testbed file. The Edit Transfer Rules
 #   button opens the transfer rules file in XMLmind XML Editor, the same as the Live Rule Tester's button does. See the design doc at: https://app.moqups.com/pNl8pLlTB6/edit/page/a8dd9b3cb
 #
 #   Only the most recent MAX_RESULTS_TO_DISPLAY runs are shown - results are kept newest first in the file, so that is simply the top of the list - and a run with no end date-time is skipped
@@ -139,7 +143,8 @@
 #   Tester calls it directly as well - its View Testbed Log button closes the tester, runs this, and then reopens the tester.
 #
 #   RunTestbedLogViewer() loops for the sake of the Edit Testbed button. The Testbed Editor has a window of its own and can't be opened on top of this one, so the button just sets
-#   startTestbedEditor and closes the viewer. When app.exec() returns, the loop sees the flag, runs the editor's MainFunction(), and then goes round to build the viewer again. That is also why
+#   startTestbedEditor (and testIDToEdit, from getSelectedTestID()) and closes the viewer. When app.exec() returns, the loop sees the flag, runs the editor's MainFunction() with that test id, and
+#   then goes round to build the viewer again. That is also why
 #   RunTestbedLogViewer() takes DB and modify even though the viewer itself never touches the project - they are handed on to the editor.
 #
 
@@ -182,7 +187,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'TestbedLog', 'Testbe
 #----------------------------------------------------------------
 # Documentation that the user sees:
 docs = {FTM_Name       : _translate("TestbedLogViewer", "Testbed Log Viewer"),
-        FTM_Version    : "3.17.6",
+        FTM_Version    : "3.17.7",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("TestbedLogViewer", "View testbed run results."),
         FTM_Help       : "", 
@@ -351,8 +356,11 @@ class TestStatsItem(BaseTreeItem):
 
 class TestResultItem(BaseTreeItem):
     
-    def __init__(self, inParent, rtl, LUString, formattedLexicalUnitsString, expectedStr, actualStr, valid, origin, invalidReason, greenCheck, redX, yellowTriangle):
+    def __init__(self, inParent, rtl, testID, LUString, formattedLexicalUnitsString, expectedStr, actualStr, valid, origin, invalidReason, greenCheck, redX, yellowTriangle):
         super(TestResultItem, self).__init__(inParent, rtl)
+
+        # The test's uuid, the same as the test's in the testbed file, so the Edit Testbed button can have the Testbed Editor open at this test.
+        self.testID = testID
         self.unformattedLexicalUnitsString = LUString
         self.formattedLexicalUnitsString = formattedLexicalUnitsString
         self.expectedStr = expectedStr
@@ -378,7 +386,10 @@ class TestResultItem(BaseTreeItem):
     
     def getLUString(self):
         return self.unformattedLexicalUnitsString
-    
+
+    def getTestID(self):
+        return self.testID
+
     def ColumnCount(self):
         return 3
     
@@ -669,7 +680,10 @@ class TestbedLogModel(QtCore.QAbstractItemModel):
                         resultItem = self.__cache[myHash]
                     # Otherwise build the TestResultItem object and then add it to the cache
                     else:
-                        resultItem = TestResultItem(statsItem,  self.getRTL(), test.getLUString(), test.getFormattedLUString(self.getRTL()), test.getExpectedResult(), \
+                        # Use get() for the id rather than getID(), so a results file from before tests had ids doesn't crash the viewer.
+                        testID = test.getTestNode().attrib.get(ID)
+
+                        resultItem = TestResultItem(statsItem,  self.getRTL(), testID, test.getLUString(), test.getFormattedLUString(self.getRTL()), test.getExpectedResult(), \
                                   test.getActualResult(), test.isValid(), test.getOrigin(), test.getInvalidReason(), self.greenCheck, self.redX, self.yellowTriangle)
                         
                         # Add a child row for the comment the user wrote for this test
@@ -810,6 +824,9 @@ class LogViewerMain(QMainWindow):
         # Set by the Edit Testbed button. RunTestbedLogViewer() reads it after the window closes to decide whether to run the Testbed Editor.
         self.startTestbedEditor = False
 
+        # Also set by the Edit Testbed button: the id of the test selected in the log, which the Testbed Editor opens at. None when no test is selected.
+        self.testIDToEdit = None
+
         self.__model = TestbedLogModel(resultsXMLObj)
         self.ui.logTreeView.setModel(self.__model)
         self.__model.setView(self.ui.logTreeView)
@@ -860,9 +877,33 @@ class LogViewerMain(QMainWindow):
 
     def EditTestbedClicked(self):
 
+        # Remember the selected test so the Testbed Editor opens at it.
+        self.testIDToEdit = self.getSelectedTestID()
+
         # Close the viewer and RunTestbedLogViewer() will run the Testbed Editor and then reopen the viewer.
         self.startTestbedEditor = True
         self.close()
+
+    def getSelectedTestID(self):
+
+        currentIndex = self.ui.logTreeView.currentIndex()
+
+        if not currentIndex.isValid():
+
+            return None
+
+        item = currentIndex.internalPointer()
+
+        # A comment, "Rules applied:" or rule row belongs to the test above it, so walk up to that test. A run row (or the root) has no test above it, so there is no test to open at.
+        while item is not None and not isinstance(item, TestResultItem):
+
+            item = item.GetParent()
+
+        if item is None:
+
+            return None
+
+        return item.getTestID()
 
     def EditTransferRulesClicked(self):
 
@@ -949,13 +990,15 @@ def RunTestbedLogViewer(DB, report, modify):
 
         # Save the flag, then explicitly destroy the window before the editor builds its own, the same way the Live Rule Tester does it.
         startTestbedEditor = window.startTestbedEditor
+        testIDToEdit = window.testIDToEdit
         window.deleteLater()
         del window
 
         if startTestbedEditor:
 
+            # Open the editor at the test that was selected in the log, if any.
             from TestBedEditor import MainFunction as TE
-            TE(DB, report, modify)
+            TE(DB, report, modify, testIDToSelect=testIDToEdit)
 
 def MainFunction(DB, report, modify):
     
