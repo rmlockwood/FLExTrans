@@ -91,3 +91,9 @@ Python translator; run it again after changing a fixture, `deploy/bundle` or the
 
 The parts of the Python translator only the server needs (the bundle folder, uploads, the web API and its password) stay in Python; a phone app would hold its bundles itself. Synthesis
 uses HCSynthByGlossDll only (the Python can also run the HCSynthByGloss program), and transfer FTApertium only.
+
+## Keeping the Python and the C# in step
+
+The plan for giving the desktop Python and this C# the same structure, so a change in one can be carried to the other line for line, is in the doc
+[Keeping the Python and C# translators in step](https://claude.ai/artifact/8Nt3BrxVuZR5cU1t68Spse). In short: split each desktop module into a gather layer (FLEx and FlexTrans.config) and a
+core layer that takes the bundle's data, retire the `fttranslator` copies, and port only the core. Read it before changing a ported file or the desktop module it comes from.
