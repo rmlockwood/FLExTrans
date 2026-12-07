@@ -88,5 +88,15 @@
       <source>Find Next</source>
       <translation>Buscar siguiente</translation>
     </message>
+    <message>
+      <location filename="../TestBedEditorWindow.py" line="170"/>
+      <source>Open the Live Rule Tester with the lexical units of the selected test.</source>
+      <translation>Abrir el Probador de reglas en vivo con las unidades léxicas de la prueba seleccionada.</translation>
+    </message>
+    <message>
+      <location filename="../TestBedEditorWindow.py" line="171"/>
+      <source>Open in Live Rule Tester</source>
+      <translation>Abrir en el Probador de reglas en vivo</translation>
+    </message>
   </context>
 </TS>

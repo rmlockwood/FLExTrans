@@ -3,6 +3,9 @@
 #
 #   Lærke Roager Jespersen
 #
+#   Version 3.17.32 - 12/4/26 - Ron Lockwood
+#    Added an Open in Live Rule Tester button that starts the Live Rule Tester on the selected test.
+#
 #   Version 3.17.31 - 12/4/26 - Ron Lockwood
 #    Fixes #1665. Open at the test selected in the Testbed Log Viewer when called from its Edit Testbed button.
 #
@@ -147,9 +150,17 @@
 #
 # OPENING AT A TEST
 #
-# The Testbed Log Viewer's Edit Testbed button passes MainFunction the id of the test selected in the log (testIDToSelect), and selectTest selects and centers the test with that id once the
+# The Testbed Log Viewer's Edit Testbed button passes RunTestbedEditor the id of the test selected in the log (testIDToSelect), and selectTest selects and centers the test with that id once the
 # window is shown. A run in the log holds a copy of the testbed, so its tests carry the same ids as the testbed file (the Live Rule Tester keeps a test's id when it overwrites the test). If the
-# test has been deleted since that run, the search status label says so and the editor opens as usual. Run any other way, MainFunction gets no id and the editor opens at the top.
+# test has been deleted since that run, the search status label says so and the editor opens as usual. Run any other way, RunTestbedEditor gets no id and the editor opens at the top (except when MainFunction brings it back after the Live Rule Tester).
+#
+# OPENING A TEST IN THE LIVE RULE TESTER
+#
+# The Open in Live Rule Tester button (enabled, like Delete Test, when something is selected) remembers the selected test in testSentToTester and closes the window. Closing asks about unsaved
+# changes first, and a test object only takes on edited lexical units when they are saved, so the lexical units are read from it after the window has closed: the saved ones if the user saved,
+# the old ones if they discarded. If the user cancels the close, testSentToTester is cleared so a later ordinary close doesn't open the tester. RunTestbedEditor returns a TestForTester - the
+# lexical units (unescaped) and the test's origin, the text the tester looks for its words in - and the test's id, and whoever called it starts the tester on them. The Live Rule Tester and the
+# Testbed Log Viewer call RunTestbedEditor directly and pass the test back up to the tester's own loop, so the tools never nest more than one deep. Run from FlexTools, MainFunction starts the tester itself and, once it closes, brings the editor back up at that test.
 #
 # CODE STRUCTURE
 #
@@ -158,14 +169,15 @@
 # read-only on lexical unit rows and sets each cell's text direction. Main.__init__ mirrors the tree for a right-to-left source, loads the tree and connects controls. _loadTree creates rows from
 # the model, calls _showTestValidity on each test and fits the columns to their contents. _fitHeaderText makes the header tall enough, and each column wide
 # enough, for its bold header text, then re-fits Expected Result. _fitExpectedColumn, _onSectionResized and eventFilter handle the Expected Result width (see COLUMN WIDTHS). _addTest creates and
-# appends a new test. _onSearchTextChanged and _findNextTest call _findTest (see SEARCHING); _focusSearchBox handles Ctrl+F. selectTest is called by MainFunction (see OPENING AT A TEST). _deleteTest removes the selected test after confirmation. _onItemChanged tracks edits and re-fits Expected Result when one changes. save first calls _findBlankLexicalUnit
+# appends a new test. _onSearchTextChanged and _findNextTest call _findTest (see SEARCHING); _focusSearchBox handles Ctrl+F. selectTest is called by RunTestbedEditor (see OPENING AT A TEST). _deleteTest removes the selected test after confirmation. _onItemChanged tracks edits and re-fits Expected Result when one changes. save first calls _findBlankLexicalUnit
 # and refuses to write if any lexical unit row has a blank lemma or grammatical category; otherwise it writes all rows, revalidates the tests, writes the file and calls _showTestValidity on
 # every test row. closeEvent handles unsaved changes and keeps the window open if that save
-# is refused. _editTransferRules opens the transfer rules file (Transfer Rules File setting, read in MainFunction) in XMLmind XML Editor, just as the Live Rule Tester's Edit Transfer Rules button does.
+# is refused. _editTransferRules opens the transfer rules file (Transfer Rules File setting, read in RunTestbedEditor) in XMLmind XML Editor, just as the Live Rule Tester's Edit Transfer Rules button does.
+# _openInTester handles the Open in Live Rule Tester button. RunTestbedEditor builds and runs the window; MainFunction, the FlexTools entry point, loops over it and the Live Rule Tester.
 #
 # TRANSLATION
 #
-# The docs dictionary is translated at import time, so the module-level code loads just this module's .qm before docs is built. MainFunction then loads the .qm files for the libraries and the window
+# The docs dictionary is translated at import time, so the module-level code loads just this module's .qm before docs is built. RunTestbedEditor then loads the .qm files for the libraries and the window
 # (librariesToTranslate) plus Qt's base translations for the standard buttons in the message boxes. Strings in the window itself come from TestBedEditorWindow.ui and live in TestBedEditorWindow_xx.ts.
 #
 
@@ -201,7 +213,7 @@ from Testbed import (FlexTransTestbedFile, SENT,
                      TARGET_OUTPUT, EXPECTED_RESULT, LexicalUnit,
                      TestbedTestXMLObject, LEMMA_COLOR, GRAM_CAT_COLOR,
                      AFFIX_COLOR, PUNC_COLOR, NOT_FOUND_COLOR,
-                     TAG_BEFORE_EDITOR_SAVE, ID)
+                     TAG_BEFORE_EDITOR_SAVE, ID, TestForTester)
 
 from TestBedEditorWindow import Ui_TestBedEditorWindow
 
@@ -222,7 +234,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'Testbed', 'TestbedVa
 
 docs = {
     FTM_Name:        _translate("TestBedEditor", "Testbed Editor"),
-    FTM_Version:     "3.17.31",
+    FTM_Version:     "3.17.32",
     FTM_ModifiesDB:  False,
     FTM_Synopsis:    _translate("TestBedEditor", "View and edit tests in the testbed."),
     FTM_Help:        "",
@@ -431,7 +443,11 @@ class Main(QMainWindow):
         self.report         = report
         self.DB             = DB             # kept for revalidating the tests on Save
         self.unsaved        = False
-        self.sourceLemmas, self.sourceAffixes = gatherCompletionData(DB, report, testbedFileObj.composed)
+
+        # Set by the Open in Live Rule Tester button to the selected test, and read by RunTestbedEditor once the window has closed (see OPENING A TEST IN THE LIVE RULE TESTER).
+        self.testSentToTester = None
+
+        self.sourceLemmas,self.sourceAffixes = gatherCompletionData(DB, report, testbedFileObj.composed)
         self.sourcePOS = gatherPOSTags(DB, report, [SENT])
         self.sourceTags = gatherTags(DB, report, self.sourcePOS)
 
@@ -480,6 +496,7 @@ class Main(QMainWindow):
         self.ui.saveButton.clicked.connect(self.save)
         self.ui.closeButton.clicked.connect(self.close)
         self.ui.editTransferRulesButton.clicked.connect(self._editTransferRules)
+        self.ui.openInTesterButton.clicked.connect(self._openInTester)
         self.ui.deleteButton.setEnabled(False)
 
         # Searching the expected results (see SEARCHING). Typing searches from the current test on; Enter and Find Next go on to the next match. Ctrl+F puts the cursor in the search box.
@@ -911,6 +928,9 @@ class Main(QMainWindow):
     def _onCurrentItemChanged(self, currentItem, previousItem):
         self.ui.deleteButton.setEnabled(currentItem is not None)
 
+        # Opening in the Live Rule Tester works on the selected test too, so it needs a selection just as Delete Test does.
+        self.ui.openInTesterButton.setEnabled(currentItem is not None)
+
     def _getSelectedTestItem(self):
         testItem = self.ui.treeWidget.currentItem()
 
@@ -1068,6 +1088,23 @@ class Main(QMainWindow):
         # Launch the XMLmind XML Editor (xxe) on the file, the same way the Live Rule Tester's Edit Transfer Rules button does.
         xxe = os.path.join(os.environ['ProgramFiles(x86)'], 'XMLmind_XML_Editor', 'bin', 'xxe.exe')
         call([xxe, self.transferRulesFile])
+
+    def _openInTester(self):
+
+        testItem = self._getSelectedTestItem()
+
+        if testItem is None:
+
+            return
+
+        # Remember the test, not its lexical units: closing asks about unsaved changes first, and the test only takes on edited lexical units if the user saves them there.
+        self.testSentToTester = testItem.data(COL_SOURCE, Qt.ItemDataRole.UserRole)
+
+        # Close, and RunTestbedEditor hands the test to the Live Rule Tester. If the user cancels the unsaved changes prompt (or a save is refused) the editor stays open, so
+        # forget the test; otherwise closing some other way later would still open the tester.
+        if not self.close():
+
+            self.testSentToTester = None
 
     # ------------------------------------------------------------------
     # Change tracking
@@ -1306,8 +1343,10 @@ class Main(QMainWindow):
                 return
         event.accept()
 
-def MainFunction(DB, report, modifyAllowed, testIDToSelect=None):
+def RunTestbedEditor(DB, report, modifyAllowed, testIDToSelect=None):
 
+    # Show the editor and return, once it closes, a TestForTester (the lexical units and origin) and the id of the test the user sent to the Live Rule Tester with Open in Live Rule Tester -
+    # or None, None if they closed it some other way. The Live Rule Tester and the Testbed Log Viewer call this directly so the tester can be (re)started by whichever of them is outermost; FlexTools runs MainFunction below.
     translators = []
     app = QApplication.instance()
 
@@ -1318,18 +1357,18 @@ def MainFunction(DB, report, modifyAllowed, testIDToSelect=None):
 
     configMap = ReadConfig.readConfig(report)
     if not configMap:
-        return
+        return None, None
 
     Mixpanel.LogModuleStarted(configMap, report, docs[FTM_Name], docs[FTM_Version])
 
     try:
         testbedFileObj = FlexTransTestbedFile(None, report)
     except ValueError:
-        return
+        return None, None
 
     if not testbedFileObj.exists():
         Utils.reportTestbedFileMissing(report)
-        return
+        return None, None
 
     testbedXMLObj = testbedFileObj.getFLExTransTestbedXMLObject()
     testObjList   = testbedXMLObj.getTestXMLObjectList()
@@ -1347,6 +1386,36 @@ def MainFunction(DB, report, modifyAllowed, testIDToSelect=None):
 
     app.exec()
 
+    # Save what the Open in Live Rule Tester button chose, then explicitly destroy the window before the tester builds its own, the same way the Live Rule Tester does it.
+    testSentToTester = window.testSentToTester
+    window.deleteLater()
+    del window
+
+    if testSentToTester is None:
+
+        return None, None
+
+    # Read the lexical units only now that the window has closed, so they are the saved ones: a save from the unsaved changes prompt rebuilds the test's lexical units, a discard leaves them
+    # as they were. Leave them unescaped, since the tester escapes the lemmas itself when it transfers. The origin tells the tester which text to look for the test's words in.
+    testForTester = TestForTester(testSentToTester.getApertiumString(escape=False), testSentToTester.getOrigin())
+    return testForTester, testSentToTester.getTestNode().attrib.get(ID)
+
+def MainFunction(DB, report, modifyAllowed):
+
+    # Run from FlexTools. If the user sends a test to the Live Rule Tester, run the tester on it and then bring the editor back up at that test, the same way the tools the tester
+    # launches come back to the tester. The tester's own Edit Testbed and View Testbed Log buttons start their tools from the tester, so this doesn't nest any deeper.
+    testIDToSelect = None
+
+    while True:
+
+        testForTester, testIDToSelect = RunTestbedEditor(DB, report, modifyAllowed, testIDToSelect)
+
+        if testForTester is None:
+
+            break
+
+        from LiveRuleTesterTool import MainFunction as LRT
+        LRT(DB, report, modifyAllowed, testForTester=testForTester)
 
 FlexToolsModule = FlexToolsModuleClass(runFunction=MainFunction, docs=docs)
 

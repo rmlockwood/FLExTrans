@@ -15,7 +15,7 @@ type="tFlextrans"
 ><emailAddress
 >flextrans_help@sil.org</emailAddress
 ><date
->20 October 2026</date
+>4 December 2026</date
 ><version
 >3.17</version
 ><contents
@@ -1774,6 +1774,77 @@ type="tFoldername"
 type="tFilename"
 >transfer_rules_2026-09-02_14-35-01_test_added.t1x</object
 > - your rule file’s name with the date, the time and a tag saying what saved it. If your project uses advanced transfer, the interchunk and postchunk rule files are saved as well.</p
+></section3
+><section3
+id="sLRTFromTest"
+><secTitle
+>Start From a Testbed Test</secTitle
+><p
+>You can open any test in your testbed in the <object
+type="tLiveRuleTester"
+></object
+> to see how its words are being transferred. Both the <object
+type="tTool"
+>Testbed Log Viewer</object
+> and the <object
+type="tTool"
+>Testbed Editor</object
+> have an <object
+type="tButton"
+>Open in Live Rule Tester</object
+> button. Select a test, or one of the rows under it, and click the button. The tool closes and the <object
+type="tLiveRuleTester"
+></object
+> starts with the words of the test in a Temporary Text (see below), all checked in the <object
+type="tTab"
+>Select Words</object
+> tab, ready for you to click <object
+type="tButton"
+>Transfer</object
+>. From the <object
+type="tTool"
+>Testbed Log Viewer</object
+> you get the test as it was when the testbed was run. From the <object
+type="tTool"
+>Testbed Editor</object
+> you get the test as it is in the testbed. If you have unsaved changes, you are first asked whether to save them. When you close the <object
+type="tLiveRuleTester"
+></object
+>, the tool you came from opens again. The <object
+type="tTool"
+>Testbed Editor</object
+> opens at the same test.</p
+><p
+>The <object
+type="tBold"
+>Temporary Text</object
+> is not a text in your project. It holds just one sentence: the words of the test, exactly as they are in the test. It is shown at the top of the <object
+type="tButton"
+>Source Text</object
+> drop-down list. The check boxes show each headword (e.g. <object
+type="tItalic"
+>house</object
+>) rather than the word as it would appear in a text.</p
+><p
+>Because the Temporary Text is not a real text in your project, while it is shown the <object
+type="tButton"
+>Open Rule Assistant</object
+>, <object
+type="tButton"
+>Edit Testbed</object
+>, <object
+type="tButton"
+>View Testbed Log</object
+>, <object
+type="tButton"
+>Replacement Dictionary Editor</object
+> and <object
+type="tButton"
+>Refresh Source Project</object
+> buttons are disabled. Everything else works as usual. You can transfer, synthesize and add a test to the testbed. A test you add gets the source text name of the test you started from. To go back to your own texts, choose a text from the <object
+type="tButton"
+>Source Text</object
+> drop-down box. The Temporary Text is never saved as your source text, and the sentence and words you had chosen in your source text are still there when you return to it.</p
 ></section3
 ><section3
 id="sHover"
@@ -6939,6 +7010,18 @@ showTitle="full"
 type="tFlexx"
 ></object
 >. Then run the testbed again. Once every lexical unit in the test is valid, the yellow triangle will no longer be seen on the next run .</p
+><p
+>To see how a test is being transferred, select it, or one of the rows under it, and click the <object
+type="tButton"
+>Open in Live Rule Tester</object
+> button. The viewer closes and the <object
+type="tLiveRuleTester"
+></object
+> starts with the words of the test checked, as they were when the testbed was run. See <sectionRef
+sec="sLRTFromTest"
+showTitle="full"
+></sectionRef
+>.</p
 ><example
 num="xViewerImage"
 ><chart
@@ -7122,6 +7205,18 @@ type="tXMLmindXMLEditor"
 >, the same as the button of that name in the <object
 type="tLiveRuleTester"
 ></object
+>.</li
+><li
+><object
+type="tButton"
+>Open in Live Rule Tester</object
+> closes the editor and starts the <object
+type="tLiveRuleTester"
+></object
+> with the words of the selected test checked. If there are unsaved changes, you are first asked whether to save them. See <sectionRef
+sec="sLRTFromTest"
+showTitle="full"
+></sectionRef
 >.</li
 ><li
 >The <object

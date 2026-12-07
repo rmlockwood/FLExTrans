@@ -5,6 +5,9 @@
 #   SIL International
 #   7/2/16
 #
+#   Version 3.17.15 - 12/4/26 - Ron Lockwood
+#    Start on a test sent from the Testbed Log Viewer or Testbed Editor, showing its words in a Temporary Text, a mode with the buttons that close the window turned off.
+#
 #   Version 3.17.14 - 10/12/26 - Ron Lockwood
 #    Fixes #1626. Ask the user to confirm adding a test when a transfer has been done since the last synthesis, since the expected result would then be stale. Also clear the results and disable
 #    Add to Testbed whenever the selected sentence, words or manual entry change.
@@ -348,6 +351,21 @@
 #   getActiveLexicalUnits() is what the rest of the code asks rather than reading any of the boxes directly: it returns __lexicalUnits for the first two tabs and the contents of the manual box
 #   for the third. MAX_CHECKBOXES check boxes are created once in __init__ and reused for every sentence, laid out by FlowLayout so they wrap like words in a paragraph as the panel is resized.
 #
+#   STARTING FROM A TEST
+#
+#   The Testbed Log Viewer and the Testbed Editor each have an Open in Live Rule Tester button that closes them and hands back a TestForTester (Lib/Testbed.py): the selected test's lexical units,
+#   unescaped (getApertiumString(escape=False)) since TransferClicked escapes the lemmas itself, and its origin, the name of the text the test was made from. MainFunction passes it to RunModule,
+#   which reads no text at all. It builds the Temporary Text instead: one sentence holding just the test's words, made by buildTemporarySentence, with each headword (minus its homograph number)
+#   as the word on its check box. Once the window is built, selectTestWords opens the Select Words tab (and the transfer rules tab, where the source is chosen) with all the words checked, as if
+#   the user had picked them. A test whose lexical units can't be parsed is reported, and the tester opens on the source text as usual. Looking for the test's words in the text it came from was
+#   tried and dropped as too complex: the words may have been reanalyzed in FLEx since, or the test edited in the Testbed Editor, and the text may be gone.
+#
+#   The Temporary Text sits at the top of the source text combo box, above a separator. It is not a text in the project, so while it shows (temporaryTextOrigin is set) the tester is in a mode of
+#   its own. It never goes into the Source Text Name setting: choosing it again in the combo box does nothing. Every button that closes the window to run another tool or restart (Rule Assistant,
+#   Edit Testbed, View Testbed Log, Edit Replacement File, Refresh Source Project) is disabled, since the Temporary Text wouldn't be there when the tester came back, and the Rule Assistant would
+#   build its test data from the text named in the setting rather than from these words. A test added from it gets the origin of the test it was made from rather than a made-up text name, and
+#   closeEvent writes back the real text's saved sentence and words rather than the temporary ones. Choosing a real text in the combo box ends the mode, the usual way, with a restart.
+#
 #   WHAT THE TRANSFER BUTTON DOES
 #
 #   TransferClicked() is the heart of the tool. In order it: picks the source, rule, target and log file names for the phase being tested; writes the active lexical units to the source file,
@@ -409,9 +427,11 @@
 #   Several buttons can't do their work while this window is up, so they set a member, close the window, and let MainFunction() act on the return code RunModule() hands back:
 #    - Changing the source text combo box, or the Refresh Source Project button, returns RESTART_MODULE. MainFunction() then closes and reopens the FLEx project - which is the point, since that
 #      is what clears the cache so edits made in FLEx get picked up - and loops round to build the window again on the new text. It reopens the same FLExProject object in place, since FlexTools
-#      holds a reference to it and closes it when the module finishes.
+#      holds a reference to it and closes it when the module finishes. With the Temporary Text showing, only the combo box works, and choosing the Temporary Text again does nothing (see STARTING
+#      FROM A TEST).
 #    - View Testbed Log returns START_LOG_VIEWER, Rule Assistant returns START_RULE_ASSISTANT, Edit Testbed returns START_TESTBED_EDITOR and Edit Replacement File returns
-#      START_REPLACEMENT_EDITOR. For each of these MainFunction() runs the other tool and, once its window closes, restarts the tester.
+#      START_REPLACEMENT_EDITOR. For each of these MainFunction() runs the other tool and, once its window closes, restarts the tester. The Testbed Log Viewer and the Testbed Editor return a
+#      test when they were closed with Open in Live Rule Tester, and the restarted tester starts on it (see STARTING FROM A TEST). All of these are disabled while the Temporary Text shows.
 #
 #   OTHER KEY FEATURES
 #
@@ -431,7 +451,8 @@
 #
 #   Nearly all of the window state is remembered between runs. closeEvent() writes window.settings.txt as TOML - which tabs were showing, the last sentence, the source text name, which rules
 #   and which words were checked, the two font sizes, the three option check boxes, and the per-mode window dimensions and splitter panel heights - and __init__ reads it back inside a try so a
-#   missing, older or malformed file just falls back to the defaults. The checked words are only restored when the saved source text name matches the text being opened.
+#   missing, older or malformed file just falls back to the defaults. The checked words are only restored when the saved source text name matches the text being opened. While the Temporary
+#   Text shows, closeEvent writes back the real text's saved sentence, words and source tab unchanged.
 #
 #   OBJECTS
 #
@@ -450,16 +471,19 @@
 #   CODE STRUCTURE
 #
 #   Top to bottom the file goes: the docs dictionary FlexTools displays, the constants (the Makefile file names among them), firstLower(), the five support classes, Main, two module level
-#   helpers, the return codes, RunModule(), MainFunction(), and the FlexToolsModule declaration at the very bottom that FlexTools looks for.
+#   helpers, the return codes, the functions RunModule() uses to start on a test and to read the text (readTestLexicalUnits, buildTemporarySentence and getSentenceList), RunModule(),
+#   MainFunction(), and the FlexToolsModule declaration at the very bottom that FlexTools looks for.
 #
 #   Main's methods fall into groups: window layout and geometry (buildResizeSplitter through positionZoomWidgets, plus AdvancedOptionsCheckboxClicked and the zoom and font functions); source
-#   selection (listSentComboClicked, SourceCheckBoxClicked, listSentClicked, doLexicalUnitProcessing and the save/restore check state helpers); the rules (loadTransferRules, displayRules,
+#   selection (listSentComboClicked, SourceCheckBoxClicked, listSentClicked, selectTestWords, sourceTextComboChanged, doLexicalUnitProcessing and the save/restore
+#   check state helpers); the rules (loadTransferRules, displayRules,
 #   rulesListClicked, SelectAllCheckBoxClicked, moveSelectedRule); the real work (TransferClicked, setUpHermitCrab, refreshTargetLexicon, SynthesizeButtonClicked, processLogLines); and the
 #   testbed (AddTestbedButtonClicked and its helpers).
 #
 #   Control flow: FlexTools calls MainFunction(), which loops calling RunModule() for as long as it returns RESTART_MODULE, closing and reopening the project each time round. RunModule() reads
-#   the settings, gets the interlinear data for the source text (optionally reordered to match TreeTran results, if a TreeTran output file is configured), flattens it into the segment list of
-#   (surface form, data stream) tuples, constructs Main, shows it, and once the window closes turns the members the window set into one of the return codes.
+#   the settings, builds the Temporary Text if it was given a test (see STARTING FROM A TEST) or else has getSentenceList() get the interlinear data for the source text
+#   (optionally reordered to match TreeTran results, if a TreeTran output file is configured) and flatten it into the segment list of (surface form, data stream) tuples, constructs Main,
+#   checks the test's words if it was given one, shows it, and once the window closes turns the members the window set into one of the return codes.
 #
 
 import os
@@ -521,7 +545,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'LiveRuleTester', 'Te
 #----------------------------------------------------------------
 # Documentation that the user sees:
 docs = {FTM_Name       : _translate("LiveRuleTesterTool", "Live Rule Tester Tool"),
-        FTM_Version    : "3.17.14",
+        FTM_Version    : "3.17.15",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("LiveRuleTesterTool", "Test transfer rules and synthesis live against specific words."),
         FTM_Help       : "", 
@@ -899,7 +923,7 @@ class CustomCheckBox(QCheckBox):
 
 class Main(QMainWindow):
 
-    def __init__(self, sentence_list, bilingFile, sourceText, DB, configMap, report, sourceTextList, ruleCount=None, sentPunc=''):
+    def __init__(self, sentence_list, bilingFile, sourceText, DB, configMap, report, sourceTextList, ruleCount=None, sentPunc='', temporaryTextOrigin=None):
         
         QMainWindow.__init__(self)
         self.ui = Ui_LRTWindow()
@@ -909,6 +933,24 @@ class Main(QMainWindow):
         self.__sourceText = sourceText
         self.__DB = DB
         Utils.loadSourceTextList(self.ui.SourceTextCombo, self.__sourceText, sourceTextList)
+
+        # The origin of the test showing in the Temporary Text, or None when a real text is showing (see STARTING FROM A TEST).
+        self.temporaryTextOrigin = temporaryTextOrigin
+
+        if temporaryTextOrigin is not None:
+
+            # Put the Temporary Text at the top of the list, above a separator, and show it.
+            self.ui.SourceTextCombo.insertItem(0, _translate('LiveRuleTesterTool', 'Temporary Text'))
+            self.ui.SourceTextCombo.insertSeparator(1)
+            self.ui.SourceTextCombo.setCurrentIndex(0)
+
+            # Turn off every button that closes the window to run another tool or restart: the Temporary Text wouldn't be there when the tester came back, and the Rule Assistant builds its
+            # test data from the text in the Source Text Name setting, not from these words. The tooltip says why, since it shows on a disabled button.
+            for button in [self.ui.startRuleAssistant, self.ui.editTestbedButton, self.ui.viewTestbedLogButton, self.ui.editReplacementButton, self.ui.refreshSourceLexiconButton]:
+
+                button.setEnabled(False)
+                button.setToolTip(_translate('LiveRuleTesterTool', 'This is not available while the Temporary Text is showing. Choose a text from the list to use it.'))
+
         self.__configMap = configMap
         self.__report = report
         self.__sentPunc = sentPunc
@@ -1128,6 +1170,16 @@ class Main(QMainWindow):
             self.advancedModeSplitterSizes = [int(size) for size in settings.get('advancedModeSplitterSizes', [])]
         except:
             pass
+
+        # Remember the real text's choices as they were saved. While the Temporary Text shows, closeEvent writes these back in place of the temporary sentence's, so the real text comes back
+        # as the user left it.
+        self.realTextSettings = {'sourceTab': sourceTab, 'lastSentNum': selectWordsSentNum, 'sourceText': savedSourceTextName, 'wordsChecked': list(self.wordsCheckedList)}
+
+        # The Temporary Text has no saved choices of its own; selectTestWords picks its words once the window is built. A saved name of None matches no text, which keeps the restore code
+        # below off the temporary sentence.
+        if temporaryTextOrigin is not None:
+
+            savedSourceTextName = None
 
         # Set which tab is shown
         self.ui.tabRules.setCurrentIndex(int(ruleTab))
@@ -1693,6 +1745,11 @@ class Main(QMainWindow):
         
     def sourceTextComboChanged(self):
 
+        # Choosing the Temporary Text again changes nothing. It isn't a text in the project, so it must never go into the Source Text Name setting.
+        if self.temporaryTextOrigin is not None and self.ui.SourceTextCombo.currentIndex() == 0:
+
+            return
+
         self.restartTester = True
 
         # Update the source text setting in the config file
@@ -1830,8 +1887,8 @@ class Main(QMainWindow):
         return lexParser.getLexicalUnits()
 
     def buildTestNodeFromInput(self, lexUnitList, synthesisResult, comment):
-        # Get the name of the text this lu came from
-        origin = self.__sourceText
+        # Get the name of the text this lu came from. The Temporary Text isn't a text, so a test added from it keeps the origin of the test it was made from.
+        origin = self.temporaryTextOrigin if self.temporaryTextOrigin is not None else self.__sourceText
 
         # Initialize a Test XML object and fill out its data given a list of
         # lexical units and a result from the synthesis step
@@ -2051,8 +2108,11 @@ class Main(QMainWindow):
 
         testbedObj = fileObj.getFLExTransTestbedXMLObject()
 
-        if fileObj.isNew():
+        # Adding the first test creates the testbed, so Edit Testbed can be used now - unless the Temporary Text is showing, which keeps it off (see __init__).
+        if fileObj.isNew() and self.temporaryTextOrigin is None:
+
             self.ui.editTestbedButton.setEnabled(True)
+
 
         # Get the current list of tests in the XML testbed
         testXMLObjList = testbedObj.getTestXMLObjectList()
@@ -2690,6 +2750,30 @@ class Main(QMainWindow):
         # Put the same thing into the manual edit, but in data stream format.
         self.ui.ManualEdit.setPlainText(self.__lexicalUnits)
 
+    def selectTestWords(self, sentNum, wordIndexes):
+
+        # Start on a test the user sent here from the Testbed Log Viewer or the Testbed Editor (see STARTING FROM A TEST): check the test's words in their sentence on the Select Words tab,
+        # just as if the user had picked them there. RunModule calls this once the window is built, so what it selects replaces the sentence and words restored from window.settings.txt.
+
+        # In advanced transfer the interchunk and postchunk tabs take their source from the transfer phase's output, so go back to the transfer tab, where the source words are chosen.
+        if self.ui.tabRules.currentIndex() != 0:
+
+            self.ui.tabRules.setCurrentIndex(0)
+
+        # Changing to the Select Words tab builds the check boxes for the last sentence (sourceTabClicked), and changing the sentence builds them for the new one (listSentComboClicked).
+        # Those signals only fire on a change, so when the test's sentence is already the current one, build its check boxes outright.
+        self.ui.tabSource.setCurrentIndex(0)
+
+        if self.ui.SentCombo.currentIndex() == sentNum:
+
+            self.listSentComboClicked()
+        else:
+            self.ui.SentCombo.setCurrentIndex(sentNum)
+
+        # Check just the test's words. restoreCheckedWords also fills in the source box and the lexical units that Transfer will use.
+        self.wordsCheckedList = [1 if i in wordIndexes else 0 for i in range(len(self.__sentModel.getSent(sentNum)))]
+        self.restoreCheckedWords()
+
     def getActiveLexicalUnits(self):
         if self.ui.tabSource.currentIndex() == 0:
             ret = self.__lexicalUnits
@@ -2998,6 +3082,11 @@ class Main(QMainWindow):
             'standardModeSplitterSizes': self.standardModeSplitterSizes,
             'advancedModeSplitterSizes': self.advancedModeSplitterSizes,
         }
+
+        # While the Temporary Text shows, keep the real text's saved choices rather than the temporary sentence's (see __init__).
+        if self.temporaryTextOrigin is not None:
+
+            settings.update(self.realTextSettings)
 
         # Import tomli_w lazily so this module can still be imported when the package isn't installed (e.g. CI unit tests).
         import tomli_w
@@ -3635,30 +3724,42 @@ START_RULE_ASSISTANT = 4
 START_REPLACEMENT_EDITOR = 5
 START_TESTBED_EDITOR = 6
 
-def RunModule(DB, report, configMap, ruleCount=None, app=None):
+def readTestLexicalUnits(testForTester, report):
 
-    # Get needed configuration file properties
-    sourceText = ReadConfig.getConfigVal(configMap, ReadConfig.SOURCE_TEXT_NAME, report)
-    bilingFile = ReadConfig.getConfigVal(configMap, ReadConfig.BILINGUAL_DICTIONARY_FILE, report)
-    sentPunc = ReadConfig.getConfigVal(configMap, ReadConfig.SENTENCE_PUNCTUATION, report)
+    # Parse the lexical units of a test sent to the tester. Returns the list of LexicalUnit objects, or None (after a warning) if they don't parse - e.g. an incomplete lemma typed into the
+    # Testbed Editor - in which case the tester opens on the source text as usual.
+    lexParser = LexicalUnitParser(testForTester.lexicalUnits)
 
-    # check for errors
-    if not (sourceText and bilingFile and sentPunc):
-        return ERROR_HAPPENED
+    if not lexParser.isWellFormed() or not lexParser.getLexicalUnits():
 
-    matchingContentsObjList = []
-    textObjList = []
+        report.Warning(_translate('LiveRuleTesterTool', 'The lexical units of the test could not be read, so the tester is starting on the source text as usual.'))
+        return None
 
-    # Create a list of source text names
-    sourceTextList = Utils.getSourceTextList(DB, matchingContentsObjList, textObjList)
+    return lexParser.getLexicalUnits()
 
-    if sourceText not in sourceTextList:
+def buildTemporarySentence(testLexUnits):
 
-        report.Error(_translate('LiveRuleTesterTool', 'The text named: {name} not found.').format(name=sourceText))
-        return ERROR_HAPPENED
-    else:
-        contents = matchingContentsObjList[sourceTextList.index(sourceText)]
-        textObj = textObjList[sourceTextList.index(sourceText)]
+    # Build the one sentence of the Temporary Text from a test's lexical units: a (surface form, data stream) tuple per lexical unit, the same shape getSentenceList gives for a real text.
+    sentence = []
+
+    for lexUnit in testLexUnits:
+
+        # The word shown on the check box is the headword without its homograph number. Sentence punctuation has none to take off.
+        surfaceForm = lexUnit.getHeadWord()
+
+        if lexUnit.getGramCat() != SENT:
+
+            surfaceForm = re.sub(r'\d+$', '', surfaceForm)
+
+        sentence.append((surfaceForm, lexUnit.toApertiumString(escape=False)))
+
+    return sentence
+
+def getSentenceList(DB, report, configMap, contents):
+
+    # Read a text's interlinear data and return it as a list of sentences, each a list of (surface form, data stream) tuples, or None after reporting an error. If a TreeTran output file is
+    # configured, the words of each parsed sentence come in TreeTran's order.
+    segment_list = []
 
     # Check if we are using TreeTran for sorting the text output
     treeTranResultFile = ReadConfig.getConfigVal(configMap, ReadConfig.ANALYZED_TREETRAN_TEXT_FILE, report)
@@ -3683,7 +3784,7 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
 
             if insertWordsList == None:
 
-                return ERROR_HAPPENED # error already reported
+                return None # error already reported
 
         # We need to also find the TreeTran output file, if not don't do a Tree Tran sort. Just open it (and let the with block close it) to confirm it exists and is readable.
         try:
@@ -3693,14 +3794,14 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
 
         except:
             report.Error(_translate('LiveRuleTesterTool', 'There is a problem with the Tree Tran Result File path: {file}. Please check the configuration file setting.').format(file=Utils.shortenPathForDisplay(treeTranResultFile)))
-            return ERROR_HAPPENED
+            return None
 
         # Get the list of guids from the TreeTran results file
         treeSentList = InterlinData.getTreeSents(treeTranResultFile, report)
 
         if treeSentList == None:
 
-            return ERROR_HAPPENED # error already reported
+            return None # error already reported
 
         # Get log info. that tells us which sentences have a syntax parse and # words per sent
         logInfo = InterlinData.importGoodParsesLog()
@@ -3711,7 +3812,7 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
     # Check for an error
     if interlinParams == None:
 
-        return
+        return None
 
     # Get interlinear data. A complex text object is returned.
     myText = InterlinData.getInterlinData(DB, report, interlinParams)
@@ -3746,7 +3847,7 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
                 if myFLExSent is None:
 
                     report.Error(_translate('LiveRuleTesterTool', 'Sentence {sentNum} from TreeTran not found').format(sentNum=sentNum))
-                    return ERROR_HAPPENED
+                    return None
 
                 # Output any punctuation preceding the sentence.
                 prePuncTupList = myFLExSent.getSurfaceAndDataPrecedingSentPunc()
@@ -3809,7 +3910,60 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
             # Get pairs of surface forms with word data
             segment_list = myText.getSurfaceAndDataTupleListBySent()
 
-    report.Info(_translate("LiveRuleTesterTool", "Starting {moduleName} for text: {sourceTextName}.").format(moduleName=docs[FTM_Name], sourceTextName=sourceText), DB.BuildGotoURL(textObj))
+    return segment_list
+
+def RunModule(DB, report, configMap, ruleCount=None, app=None, testForTester=None):
+
+    # Run the tester once. Returns one of the codes above.
+
+    # Get needed configuration file properties
+    sourceText = ReadConfig.getConfigVal(configMap, ReadConfig.SOURCE_TEXT_NAME, report)
+    bilingFile = ReadConfig.getConfigVal(configMap, ReadConfig.BILINGUAL_DICTIONARY_FILE, report)
+    sentPunc = ReadConfig.getConfigVal(configMap, ReadConfig.SENTENCE_PUNCTUATION, report)
+
+    # check for errors
+    if not (sourceText and bilingFile and sentPunc):
+        return ERROR_HAPPENED
+
+    matchingContentsObjList = []
+    textObjList = []
+
+    # Create a list of source text names
+    sourceTextList = Utils.getSourceTextList(DB, matchingContentsObjList, textObjList)
+
+    segment_list = []
+    temporaryTextOrigin = None
+    selectedWords = None
+
+    # A test sent from the Testbed Log Viewer or the Testbed Editor goes in a Temporary Text of its own, all its words checked (see STARTING FROM A TEST). No text is read for it.
+    if testForTester is not None:
+
+        testLexUnits = readTestLexicalUnits(testForTester, report)
+
+        if testLexUnits is not None:
+
+            segment_list = [buildTemporarySentence(testLexUnits)]
+            selectedWords = list(range(min(len(segment_list[0]), MAX_CHECKBOXES)))
+            temporaryTextOrigin = testForTester.origin
+            report.Info(_translate('LiveRuleTesterTool', 'Starting {moduleName} with the words of the test in a temporary text.').format(moduleName=docs[FTM_Name]))
+
+    # Otherwise read the text in the Source Text Name setting.
+    if temporaryTextOrigin is None:
+
+        if sourceText not in sourceTextList:
+
+            report.Error(_translate('LiveRuleTesterTool', 'The text named: {name} not found.').format(name=sourceText))
+            return ERROR_HAPPENED
+
+        contents = matchingContentsObjList[sourceTextList.index(sourceText)]
+        textObj = textObjList[sourceTextList.index(sourceText)]
+        segment_list = getSentenceList(DB, report, configMap, contents)
+
+        if segment_list is None:
+
+            return ERROR_HAPPENED
+
+        report.Info(_translate("LiveRuleTesterTool", "Starting {moduleName} for text: {sourceTextName}.").format(moduleName=docs[FTM_Name], sourceTextName=sourceText), DB.BuildGotoURL(textObj))
 
     if len(segment_list) > 0:
 
@@ -3822,12 +3976,17 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
             bilingFile = os.path.join(pwd, bilingFile)
 
         # Supply the segment list to the main windowed program
-        window = Main(segment_list, bilingFile, sourceText, DB, configMap, report, sourceTextList, ruleCount=ruleCount, sentPunc=sentPunc)
+        window = Main(segment_list, bilingFile, sourceText, DB, configMap, report, sourceTextList, ruleCount=ruleCount, sentPunc=sentPunc, temporaryTextOrigin=temporaryTextOrigin)
 
         if window.retVal == False:
 
             report.Error(_translate('LiveRuleTesterTool', 'An error occurred getting things initialized.'))
             return ERROR_HAPPENED
+
+        # The Testbed Log Viewer or the Testbed Editor sent a test here, so start with its words checked in the Temporary Text.
+        if selectedWords is not None:
+
+            window.selectTestWords(0, selectedWords)
 
         window.show()
 
@@ -3869,7 +4028,7 @@ def RunModule(DB, report, configMap, ruleCount=None, app=None):
 
     return NO_ERRORS
 
-def MainFunction(DB, report, modify=False, ruleCount=None):
+def MainFunction(DB, report, modify=False, ruleCount=None, testForTester=None):
 
     translators = []
     app = QApplication.instance()
@@ -3899,7 +4058,10 @@ def MainFunction(DB, report, modify=False, ruleCount=None):
             Mixpanel.LogModuleStarted(configMap, report, docs[FTM_Name], docs[FTM_Version])
             loggedStart = True
 
-        retVal = RunModule(DB, report, configMap, ruleCount, app)
+        retVal = RunModule(DB, report, configMap, ruleCount, app, testForTester)
+
+        # A test is used for the one run it was sent to. The Testbed Log Viewer and Testbed Editor branches below set a new one when the user sends another test.
+        testForTester = None
 
         # The user changed the source text combo, so close and reopen the project to clear the cache so that source text changes will be detected.
         if retVal == RESTART_MODULE:
@@ -3935,10 +4097,12 @@ def MainFunction(DB, report, modify=False, ruleCount=None):
 
         elif retVal == START_TESTBED_EDITOR:
 
-            from TestBedEditor import MainFunction as TE
+            from TestBedEditor import RunTestbedEditor as TE
             from TestBedEditor import docs as TE_docs
             report.Info(_translate('LiveRuleTesterTool', 'Running {name} (version {version})...').format(name=TE_docs[FTM_Name], version=TE_docs[FTM_Version]))
-            TE(DB, report, modify)
+
+            # If the user closed the editor with its Open in Live Rule Tester button, this gives the selected test for the restarted tester to start on.
+            testForTester, _ = TE(DB, report, modify)
 
             # Show we are re-running the LRT
             report.Info(_translate('LiveRuleTesterTool', 'Running {name} (version {version})...').format(name=docs[FTM_Name], version=docs[FTM_Version]))
@@ -3949,7 +4113,9 @@ def MainFunction(DB, report, modify=False, ruleCount=None):
         elif retVal == START_LOG_VIEWER:
 
             report.Info(_translate('LiveRuleTesterTool', 'Running {name} (version {version})...').format(name=TestbedLogViewer.docs[FTM_Name], version=TestbedLogViewer.docs[FTM_Version]))
-            TestbedLogViewer.RunTestbedLogViewer(DB, report, modify)
+
+            # If the user closed the viewer (or the Testbed Editor it opened) with an Open in Live Rule Tester button, this gives the selected test for the restarted tester to start on.
+            testForTester = TestbedLogViewer.RunTestbedLogViewer(DB, report, modify)
 
             # Show we are re-running the LRT
             report.Info(_translate('LiveRuleTesterTool', 'Running {name} (version {version})...').format(name=docs[FTM_Name], version=docs[FTM_Version]))

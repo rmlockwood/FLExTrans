@@ -388,6 +388,26 @@ Führen Sie das Modul {moduleName} separat aus, um weitere Details zu erhalten.<
       <source>It looks like you didn't synthesize after your last transfer. This could make the test you are adding have wrong expected data. Are you sure you want to add the test?</source>
       <translation>Anscheinend haben Sie nach Ihrem letzten Transfer nicht synthetisiert. Dadurch könnte der Test, den Sie hinzufügen, falsche erwartete Daten haben. Möchten Sie den Test wirklich hinzufügen?</translation>
     </message>
+    <message>
+      <location filename="../LiveRuleTesterTool.py" line="950"/>
+      <source>Temporary Text</source>
+      <translation>Temporärer Text</translation>
+    </message>
+    <message>
+      <location filename="../LiveRuleTesterTool.py" line="954"/>
+      <source>This is not available while the Temporary Text is showing. Choose a text from the list to use it.</source>
+      <translation>Dies ist nicht verfügbar, solange der temporäre Text angezeigt wird. Wählen Sie einen Text aus der Liste, um es zu verwenden.</translation>
+    </message>
+    <message>
+      <location filename="../LiveRuleTesterTool.py" line="3824"/>
+      <source>The lexical units of the test could not be read, so the tester is starting on the source text as usual.</source>
+      <translation>Die lexikalischen Einheiten des Tests konnten nicht gelesen werden, daher startet das Testwerkzeug wie gewohnt mit dem Quelltext.</translation>
+    </message>
+    <message>
+      <location filename="../LiveRuleTesterTool.py" line="3948"/>
+      <source>Starting {moduleName} with the words of the test in a temporary text.</source>
+      <translation>{moduleName} wird mit den Wörtern des Tests in einem temporären Text gestartet.</translation>
+    </message>
   </context>
   <context>
     <name>RunApertium</name>

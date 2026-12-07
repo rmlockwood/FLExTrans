@@ -5,6 +5,9 @@
 #   SIL International
 #   12/24/2022
 #
+#   Version 3.17.14 - 12/4/26 - Ron Lockwood
+#    Let toApertiumString() and getApertiumString() leave the headwords unescaped, and add TestForTester, for opening a test in the Live Rule Tester.
+#
 #   Version 3.17.13 - 12/4/26 - Ron Lockwood
 #    Fixes #1665. Keep the old test's id when a test is overwritten so testbed runs still match it.
 #
@@ -164,7 +167,8 @@
 #
 #   Three methods turn one back into a string, and the plain and formatted ones are cached since the log viewer asks for them repeatedly:
 #    - toString() - the plain form, which is what tests are compared by.
-#    - toApertiumString() - ^haus1.1<n><pl>$, with reserved characters escaped, which is what gets dumped for a run.
+#    - toApertiumString() - ^haus1.1<n><pl>$, with reserved characters escaped, which is what gets dumped for a run. Pass escape=False for the unescaped form the Live Rule Tester works with, as
+#      when a test is opened in it from the Testbed Log Viewer or Testbed Editor; the tester escapes the lemmas itself when it transfers, and matches the words against its unescaped text.
 #    - toFormattedString() - the colored html form, with the homograph and sense numbers as a subscript.
 #   isWellFormed() is the check that a parse produced something usable. LexicalUnitParser is the same thing for a whole string of several lexical units: it splits the string up and builds a
 #   LexicalUnit from each piece - again Apertium style or plain text, and plain text is the awkward one, since with no ^ and $ to split on the only thing marking a boundary is the
@@ -211,7 +215,8 @@
 #
 #   CODE STRUCTURE
 #
-#   Top to bottom the file goes: the XML element and attribute name constants, then the viewer color constants, then LexicalUnit and LexicalUnitParser, then the four testbed classes working upward
+#   Top to bottom the file goes: the XML element and attribute name constants, TestForTester (the lexical units and origin of a test that the Testbed Log Viewer or Testbed Editor sends to the
+#   Live Rule Tester), then the viewer color constants, then LexicalUnit and LexicalUnitParser, then the four testbed classes working upward
 #   from a test to the file, then the same three levels for the results side and the two functions for deleting old results, then the Apertium log functions, and finally the color coding functions.
 #
 #   Two caches are worth knowing about. __luCache is shared down through a testbed so that the same lexical unit occurring in many tests becomes one shared LexicalUnit object, which is what keeps
@@ -227,6 +232,7 @@ import xml.etree.ElementTree as ET
 import uuid
 import unicodedata
 from datetime import datetime
+from collections import namedtuple
 
 import TestbedValidator
 import ReadConfig
@@ -298,6 +304,10 @@ XML_DATETIME_FORMAT_QT = 'yyyy-MM-dd hh:mm:ss' # Qt format for date time
 
 # The dummy lexical unit that dump() adds to the end of every test line so that a transfer rule matching at the end of one test can't run on into the test on the next line.
 EOL_LEXICAL_UNIT = 'EOL<eol>'
+
+# A test sent to the Live Rule Tester from the Testbed Log Viewer or the Testbed Editor: its lexical units as an unescaped Apertium data stream (see toApertiumString), and its origin, the name of
+# the text it came from, which the tester opens to find the test's words in.
+TestForTester = namedtuple('TestForTester', ['lexicalUnits', 'origin'])
 
 ## Viewer constants
 # Main color of the headwords
@@ -469,13 +479,17 @@ class LexicalUnit():
             
         return self.__formatedString
     
-    def toApertiumString(self):
+    def toApertiumString(self, escape=True):
 
         # A well-formed lexical unit always has a headword and category; callers check isWellFormed() before using it
         assert self.__headWord is not None and self.__gramCat is not None
 
-        # Escape reserved characters with a backslash
-        ret_str = '^' + Utils.escapeReservedApertChars(self.__headWord)
+        # Escape reserved characters with a backslash, unless the caller wants the headword as it is (the Live Rule Tester escapes it itself when it transfers)
+        if escape:
+
+            ret_str = '^' + Utils.escapeReservedApertChars(self.__headWord)
+        else:
+            ret_str = '^' + self.__headWord
 
         if self.__gramCat != SENT:
 
@@ -945,18 +959,18 @@ class TestbedTestXMLObject():
 
         return ret_str.strip()
 
-    def getApertiumString(self):
+    def getApertiumString(self, escape=True):
         ret_str = ''
 
         # __init__ always leaves the lexical unit list set - either the list that was passed in or the one built from the XML structure
         assert self.__luList is not None
 
         for lu in self.__luList:
-            myStr = lu.toApertiumString()
+            myStr = lu.toApertiumString(escape)
             if re.search(SENT_TAG, myStr):
-                ret_str += lu.toApertiumString()
+                ret_str += myStr
             else:
-                ret_str += ' ' + lu.toApertiumString()
+                ret_str += ' ' + myStr
             
         return ret_str.strip()
     

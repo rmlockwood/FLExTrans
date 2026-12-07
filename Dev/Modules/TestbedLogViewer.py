@@ -5,6 +5,9 @@
 #   SIL International
 #   6/22/18
 #
+#   Version 3.17.8 - 12/4/26 - Ron Lockwood
+#    Added an Open in Live Rule Tester button that starts the Live Rule Tester on the selected test.
+#
 #   Version 3.17.7 - 12/4/26 - Ron Lockwood
 #    Fixes #1665. The Edit Testbed button opens the Testbed Editor at the test selected in the log.
 #
@@ -95,8 +98,9 @@
 #   units that went in, the target text that was expected and the target text that actually came out. Opening a test up further shows the comment the user wrote for it and the transfer rules that
 #   fired while it was being translated. Nothing here is edited: the module only reads the testbed results file (Testbed Results File setting) that Start Testbed and End Testbed write between them.
 #   The Edit Testbed button is for editing: it closes the viewer, runs the Testbed Editor module on the testbed file, and brings the viewer back up once the editor is closed. If a test (or a row
-#   under one) is selected, the editor opens with that test selected; it finds it by the test's id, which a run's copy of the testbed shares with the testbed file. The Edit Transfer Rules
-#   button opens the transfer rules file in XMLmind XML Editor, the same as the Live Rule Tester's button does. See the design doc at: https://app.moqups.com/pNl8pLlTB6/edit/page/a8dd9b3cb
+#   under one) is selected, the editor opens with that test selected; it finds it by the test's id, which a run's copy of the testbed shares with the testbed file. The Open in Live Rule Tester
+#   button, enabled once a test (or a row under one) is selected, closes the viewer and starts the Live Rule Tester on that test - its lexical units as they are in the log, i.e. as the test was
+#   when it ran, and the text it came from, which the tester looks for the test's words in. The Edit Transfer Rules button opens the transfer rules file in XMLmind XML Editor, the same as the Live Rule Tester's button does. See the design doc at: https://app.moqups.com/pNl8pLlTB6/edit/page/a8dd9b3cb
 #
 #   Only the most recent MAX_RESULTS_TO_DISPLAY runs are shown - results are kept newest first in the file, so that is simply the top of the list - and a run with no end date-time is skipped
 #   altogether, since that is an unfinished run whose tests have no actual results yet.
@@ -147,6 +151,11 @@
 #   then goes round to build the viewer again. That is also why
 #   RunTestbedLogViewer() takes DB and modify even though the viewer itself never touches the project - they are handed on to the editor.
 #
+#   The Open in Live Rule Tester button works the other way round: the button sets testForTester (a TestForTester, from Testbed.py, holding the test's lexical units and origin) and closes the
+#   viewer, and RunTestbedLogViewer() stops looping and returns it (the Testbed Editor's own Open in Live Rule Tester button ends up here too, since RunTestbedEditor() returns one). It returns
+#   None when the viewer was closed any other way. The Live Rule Tester's View Testbed Log loop restarts the tester on the test; run from FlexTools, MainFunction() starts the tester itself and brings the viewer back up once it closes. Either way the
+#   tester is run by the outermost tool, so the tools never nest more than one deep.
+#
 
 import os
 import re
@@ -187,7 +196,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'TestbedLog', 'Testbe
 #----------------------------------------------------------------
 # Documentation that the user sees:
 docs = {FTM_Name       : _translate("TestbedLogViewer", "Testbed Log Viewer"),
-        FTM_Version    : "3.17.7",
+        FTM_Version    : "3.17.8",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("TestbedLogViewer", "View testbed run results."),
         FTM_Help       : "", 
@@ -356,11 +365,14 @@ class TestStatsItem(BaseTreeItem):
 
 class TestResultItem(BaseTreeItem):
     
-    def __init__(self, inParent, rtl, testID, LUString, formattedLexicalUnitsString, expectedStr, actualStr, valid, origin, invalidReason, greenCheck, redX, yellowTriangle):
+    def __init__(self, inParent, rtl, testID, testerLexicalUnits, LUString, formattedLexicalUnitsString, expectedStr, actualStr, valid, origin, invalidReason, greenCheck, redX, yellowTriangle):
         super(TestResultItem, self).__init__(inParent, rtl)
 
         # The test's uuid, the same as the test's in the testbed file, so the Edit Testbed button can have the Testbed Editor open at this test.
         self.testID = testID
+
+        # The test's lexical units as an unescaped data stream, which the Open in Live Rule Tester button hands to the tester.
+        self.testerLexicalUnits = testerLexicalUnits
         self.unformattedLexicalUnitsString = LUString
         self.formattedLexicalUnitsString = formattedLexicalUnitsString
         self.expectedStr = expectedStr
@@ -389,6 +401,11 @@ class TestResultItem(BaseTreeItem):
 
     def getTestID(self):
         return self.testID
+
+    def getTestForTester(self):
+
+        # What the Open in Live Rule Tester button sends: the lexical units, and the text the test came from, which the tester looks for the test's words in.
+        return TestForTester(self.testerLexicalUnits, self.origin)
 
     def ColumnCount(self):
         return 3
@@ -683,7 +700,7 @@ class TestbedLogModel(QtCore.QAbstractItemModel):
                         # Use get() for the id rather than getID(), so a results file from before tests had ids doesn't crash the viewer.
                         testID = test.getTestNode().attrib.get(ID)
 
-                        resultItem = TestResultItem(statsItem,  self.getRTL(), testID, test.getLUString(), test.getFormattedLUString(self.getRTL()), test.getExpectedResult(), \
+                        resultItem = TestResultItem(statsItem,  self.getRTL(), testID, test.getApertiumString(escape=False), test.getLUString(), test.getFormattedLUString(self.getRTL()), test.getExpectedResult(), \
                                   test.getActualResult(), test.isValid(), test.getOrigin(), test.getInvalidReason(), self.greenCheck, self.redX, self.yellowTriangle)
                         
                         # Add a child row for the comment the user wrote for this test
@@ -827,6 +844,9 @@ class LogViewerMain(QMainWindow):
         # Also set by the Edit Testbed button: the id of the test selected in the log, which the Testbed Editor opens at. None when no test is selected.
         self.testIDToEdit = None
 
+        # Set by the Open in Live Rule Tester button to the selected test's lexical units and origin. RunTestbedLogViewer() returns it so the Live Rule Tester starts on that test.
+        self.testForTester = None
+
         self.__model = TestbedLogModel(resultsXMLObj)
         self.ui.logTreeView.setModel(self.__model)
         self.__model.setView(self.ui.logTreeView)
@@ -844,7 +864,14 @@ class LogViewerMain(QMainWindow):
         self.ui.OKButton.clicked.connect(self.okClicked)
         self.ui.editTestbedButton.clicked.connect(self.EditTestbedClicked)
         self.ui.editTransferRulesButton.clicked.connect(self.EditTransferRulesClicked)
+        self.ui.openInTesterButton.clicked.connect(self.OpenInTesterClicked)
         self.ui.fontSizeSpinBox.valueChanged.connect(self.FontSizeSpinBoxClicked)
+
+        # The Open in Live Rule Tester button needs a test, so enable it only while one (or a row under one) is selected. selectionModel() is typed as Optional in the Qt stubs, but a view
+        # always has one once its model is set (above).
+        selectionModel = self.ui.logTreeView.selectionModel()
+        assert selectionModel is not None
+        selectionModel.currentChanged.connect(self.UpdateOpenInTesterButton)
 
         # Start the font size at 12. Call the handler outright rather than leaving it to the signal, which doesn't fire if the spin control already stands at 12.
         self.ui.fontSizeSpinBox.setValue(12)
@@ -884,7 +911,23 @@ class LogViewerMain(QMainWindow):
         self.startTestbedEditor = True
         self.close()
 
-    def getSelectedTestID(self):
+    def OpenInTesterClicked(self):
+
+        item = self.getSelectedTestItem()
+
+        if item is None:
+
+            return
+
+        # Close the viewer and RunTestbedLogViewer() will hand the test to the Live Rule Tester.
+        self.testForTester = item.getTestForTester()
+        self.close()
+
+    def UpdateOpenInTesterButton(self):
+
+        self.ui.openInTesterButton.setEnabled(self.getSelectedTestItem() is not None)
+
+    def getSelectedTestItem(self):
 
         currentIndex = self.ui.logTreeView.currentIndex()
 
@@ -894,10 +937,16 @@ class LogViewerMain(QMainWindow):
 
         item = currentIndex.internalPointer()
 
-        # A comment, "Rules applied:" or rule row belongs to the test above it, so walk up to that test. A run row (or the root) has no test above it, so there is no test to open at.
+        # A comment, "Rules applied:" or rule row belongs to the test above it, so walk up to that test. A run row (or the root) has no test above it, so there is no test to use.
         while item is not None and not isinstance(item, TestResultItem):
 
             item = item.GetParent()
+
+        return item
+
+    def getSelectedTestID(self):
+
+        item = self.getSelectedTestItem()
 
         if item is None:
 
@@ -933,6 +982,7 @@ class LogViewerMain(QMainWindow):
     
 def RunTestbedLogViewer(DB, report, modify):
 
+    # Show the viewer, and return a TestForTester for a test the user sent to the Live Rule Tester (from here or from the Testbed Editor opened from here), or None.
     translators = []
     app = QApplication.instance()
 
@@ -945,7 +995,7 @@ def RunTestbedLogViewer(DB, report, modify):
     # Read the configuration file 
     configMap = ReadConfig.readConfig(report)
     if not configMap:
-        return
+        return None
 
     # Log the start of this module on the analytics server if the user allows logging.
     Mixpanel.LogModuleStarted(configMap, report, docs[FTM_Name], docs[FTM_Version])
@@ -953,7 +1003,7 @@ def RunTestbedLogViewer(DB, report, modify):
     testbedPath = ReadConfig.getConfigVal(configMap, ReadConfig.TESTBED_FILE, report)
 
     if not testbedPath:
-        return 
+        return None
     
     # We can't do anything if there is no testbed
     if os.path.exists(testbedPath) == False:
@@ -988,21 +1038,44 @@ def RunTestbedLogViewer(DB, report, modify):
 
         app.exec()
 
-        # Save the flag, then explicitly destroy the window before the editor builds its own, the same way the Live Rule Tester does it.
+        # Save the flags, then explicitly destroy the window before the editor builds its own, the same way the Live Rule Tester does it.
         startTestbedEditor = window.startTestbedEditor
         testIDToEdit = window.testIDToEdit
+        testForTester = window.testForTester
         window.deleteLater()
         del window
+
+        # The user sent a test to the Live Rule Tester, so stop here and let the caller start the tester on it.
+        if testForTester is not None:
+
+            return testForTester
 
         if startTestbedEditor:
 
             # Open the editor at the test that was selected in the log, if any.
-            from TestBedEditor import MainFunction as TE
-            TE(DB, report, modify, testIDToSelect=testIDToEdit)
+            from TestBedEditor import RunTestbedEditor as TE
+            testForTester, _ = TE(DB, report, modify, testIDToSelect=testIDToEdit)
+
+            # The user sent a test to the Live Rule Tester from the editor, so stop here as well rather than bringing the viewer back.
+            if testForTester is not None:
+
+                return testForTester
+
+    return None
 
 def MainFunction(DB, report, modify):
-    
-    RunTestbedLogViewer(DB, report, modify)
+
+    # Run from FlexTools. If the user sends a test to the Live Rule Tester, run the tester on it and then bring the viewer back up, the same way the tools the tester launches come back to it.
+    while True:
+
+        testForTester = RunTestbedLogViewer(DB, report, modify)
+
+        if testForTester is None:
+
+            break
+
+        from LiveRuleTesterTool import MainFunction as LRT
+        LRT(DB, report, modify, testForTester=testForTester)
 
 #----------------------------------------------------------------
 # The name 'FlexToolsModule' must be defined like this:

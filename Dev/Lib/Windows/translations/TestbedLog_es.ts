@@ -28,5 +28,15 @@
       <source>Edit Transfer Rules</source>
       <translation>Editar reglas de transferencia</translation>
     </message>
+    <message>
+      <location filename="../TestbedLog.py" line="99"/>
+      <source>Open the Live Rule Tester with the lexical units of the selected test.</source>
+      <translation>Abrir el Probador de reglas en vivo con las unidades léxicas de la prueba seleccionada.</translation>
+    </message>
+    <message>
+      <location filename="../TestbedLog.py" line="100"/>
+      <source>Open in Live Rule Tester</source>
+      <translation>Abrir en el Probador de reglas en vivo</translation>
+    </message>
   </context>
 </TS>

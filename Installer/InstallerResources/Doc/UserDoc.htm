@@ -10,7 +10,7 @@
    <body>
       <center><b><big><big><big><span style="font-family:Courier New; font-weight:bold; color:navy; ">FLExTrans</span> User Documentation</big></big></big></b></center>
       <center><i></i></center>
-      <center><i>flextrans_help@sil.org</i></center><br><center><small>20 October 2026</small></center>
+      <center><i>flextrans_help@sil.org</i></center><br><center><small>4 December 2026</small></center>
       <center><small>Version: 3.17</small></center>
       <hr>
       <div>
@@ -62,8 +62,9 @@
                   <li><a href="#sTesterQuickGuide">4.2.1&nbsp;Quick Guide</a></li>
                   <li><a href="#sLRTChangeSource">4.2.2&nbsp;Change Source Text</a></li>
                   <li><a href="#sAddTestbed">4.2.3&nbsp;Add to Testbed</a></li>
-                  <li><a href="#sHover">4.2.4&nbsp;Hover to See Bilingual Lexicon Entry</a></li>
-                  <li><a href="#sTesterOther">4.2.5&nbsp;Advanced Parts of the Tool</a></li>
+                  <li><a href="#sLRTFromTest">4.2.4&nbsp;Start From a Testbed Test</a></li>
+                  <li><a href="#sHover">4.2.5&nbsp;Hover to See Bilingual Lexicon Entry</a></li>
+                  <li><a href="#sTesterOther">4.2.6&nbsp;Advanced Parts of the Tool</a></li>
                </ul>
                <li><a href="#sViewSrcTgt">4.3&nbsp;The <span style="font-family:Courier New; font-weight:bold; color:navy; ">View Source/Target Apertium Text Tool</span></a></li>
                <li><a href="#sParatext">4.4&nbsp;<span style="font-family:Courier New; font-weight:bold; color:navy; ">Paratext</span> Import and Export Tools</a></li>
@@ -1054,14 +1055,33 @@
          result the test expects. Look for it in the <span style="font-family:Tahoma; font-size:80%; font-style:normal; font-weight:normal; ">Output\rule-file-history</span> folder, under a name like <span style="font-style:italic; ">transfer_rules_2026-09-02_14-35-01_test_added.t1x</span> - your rule file&#8217;s name with the date, the time and a tag saying what saved it. If your project uses advanced transfer, the
          interchunk and postchunk rule files are saved as well.
       </p>
-      <h3 style=""><a name="sHover"></a>4.2.4&nbsp;Hover to See Bilingual Lexicon Entry
+      <h3 style=""><a name="sLRTFromTest"></a>4.2.4&nbsp;Start From a Testbed Test
+      </h3>
+      <p>You can open any test in your testbed in the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span> to see how its words are being transferred. Both the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Log Viewer</span> and the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Editor</span> have an <span style="font-style:normal; font-weight:bold; ">Open in Live Rule Tester</span> button. Select a test, or one of the rows under it, and click the button. The tool closes and the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span> starts with the words of the test checked in the <span style="font-style:italic; font-weight:bold; color:#a349a4; ">Select Words</span> tab, ready for you to click <span style="font-style:normal; font-weight:bold; ">Transfer</span>. From the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Log Viewer</span> you get the test as it was when the testbed was run. From the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Editor</span> you get the test as it is in the testbed. If you have unsaved changes, you are first asked whether to save them. When you
+         close the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span>, the tool you came from opens again. The <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Editor</span> opens at the same test.
+      </p>
+      <p>Each test remembers the source text it came from. The <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span> looks in that text for a sentence that has the words of the test in the same order. Other words may come between them. If
+         the words are found, that sentence is shown with the words checked. If that text is not the current source text, it becomes
+         the current source text, just as if you had chosen it in the <span style="font-style:normal; font-weight:bold; ">Source Text</span> drop-down box. Other modules will then use it too, until you choose a different one.
+      </p>
+      <p>Sometimes the words of the test are in the text, but they are analyzed differently there. A word may now have a different
+         sense, grammatical category or affixes, because it was parsed again in <span style="font-family:Courier New; font-weight:bold; color:navy; ">FLEx</span> or because the test was changed in the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Editor</span>. In that case you are shown the lexical units in the test and in the text, and asked which version you want to test. Click
+         <span style="font-style:normal; font-weight:bold; ">Text Version</span> to test the words as they are analyzed in the text now. Click <span style="font-style:normal; font-weight:bold; ">Test Version</span> to test them as they are in the test. The test version is shown in the Temporary Text (see below).
+      </p>
+      <p>If the text the test came from is no longer in your project, or the words of the test can&#8217;t be found in it, the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span> shows a <span style="font-weight:bold; ">Temporary Text</span>. It is at the top of the <span style="font-style:normal; font-weight:bold; ">Source Text</span> drop-down list and has just one sentence: the words of the test, all checked. The check boxes show each headword (e.g. <span style="font-style:italic; ">house</span>) rather than the word as it would appear in a text. The <span style="font-family:Courier New; font-weight:bold; color:navy; ">FLExTools</span> report tells you why the Temporary Text is being used.
+      </p>
+      <p>The Temporary Text is not a real text in your project, so while it is shown the <span style="font-style:normal; font-weight:bold; ">Open Rule Assistant</span>, <span style="font-style:normal; font-weight:bold; ">Edit Testbed</span>, <span style="font-style:normal; font-weight:bold; ">View Testbed Log</span>, <span style="font-style:normal; font-weight:bold; ">Replacement Dictionary Editor</span> and <span style="font-style:normal; font-weight:bold; ">Refresh Source Project</span> buttons are disabled. Everything else works as usual. You can transfer, synthesize and add a test to the testbed. A test
+         you add gets the source text name of the test you started from. To go back to your own texts, choose a text from the <span style="font-style:normal; font-weight:bold; ">Source Text</span> drop-down box. The Temporary Text is never saved as your source text, and the sentence and words you had chosen in your source
+         text are still there when you return to it.
+      </p>
+      <h3 style=""><a name="sHover"></a>4.2.5&nbsp;Hover to See Bilingual Lexicon Entry
       </h3>
       <p>When you are in the <span style="font-style:italic; font-weight:bold; color:#a349a4; ">Select Words</span> tab in the top pane, you can hover over a word to see what the bilingual lexicon entry looks like for that word. As shown
          in the image above when you hover over the word &#8216;liebe&#8217;, use see that the bilingual lexicon maps &#8216;lieben&#8217; to &#8216;&auml;lska&#8217;. This
          feature can be very useful when inflection features are present on the target word. These will show in the pop-up as well.
          If you have used &#8220;<a href="#sReplEditTool">The <span style="font-family:Courier New; font-weight:bold; color:navy; ">Replacement Dictionary Editor</span></a>&#8221;, you may see multiple mappings in the pop-up image.
       </p>
-      <h3 style=""><a name="sTesterOther"></a>4.2.5&nbsp;Advanced Parts of the Tool
+      <h3 style=""><a name="sTesterOther"></a>4.2.6&nbsp;Advanced Parts of the Tool
       </h3>
       <div style="margin-left: 0.25in; margin-right: 0.25in">
          <table>
@@ -3531,6 +3551,8 @@
          for example <span style="font-style:italic; ">Word Sense: house1.3 not found.</span>, or <span style="font-style:italic; ">Grammatical Category: vt not found.</span> or <span style="font-style:italic; ">Tag: 3sg not found.</span> Only the first problem in the test is reported. To fix the test, correct the lexical unit in the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Editor</span> (see &#8220;<a href="#sTestbedEditorTool"><span style="font-family:Courier New; font-weight:bold; color:navy; ">Testbed Editor</span></a>&#8221;), or recreate or rename the item in <span style="font-family:Courier New; font-weight:bold; color:navy; ">FLEx</span>. Then run the testbed again. Once every lexical unit in the test is valid, the yellow triangle will no longer be seen on
          the next run .
       </p>
+      <p>To see how a test is being transferred, select it, or one of the rows under it, and click the <span style="font-style:normal; font-weight:bold; ">Open in Live Rule Tester</span> button. The viewer closes and the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span> starts with the words of the test checked, as they were when the testbed was run. See &#8220;<a href="#sLRTFromTest">Start From a Testbed Test</a>&#8221;.
+      </p>
       <div style="margin-left: 0.25in; margin-right: 0.25in">
          <table>
             <tr>
@@ -3602,6 +3624,9 @@
             the editor.
          </li>
          <li><span style="font-style:normal; font-weight:bold; ">Edit Transfer Rules</span> opens your transfer rules file in the <span style="font-family:Courier New; font-weight:bold; color:navy; ">XMLmind XML Editor</span>, the same as the button of that name in the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span>.
+         </li>
+         <li><span style="font-style:normal; font-weight:bold; ">Open in Live Rule Tester</span> closes the editor and starts the <span style="font-family:Courier New; font-weight:bold; color:navy; ">Live Rule Tester Tool</span> with the words of the selected test checked. If there are unsaved changes, you are first asked whether to save them. See
+            &#8220;<a href="#sLRTFromTest">Start From a Testbed Test</a>&#8221;.
          </li>
          <li>The <span style="font-weight:bold; ">Font Size</span> box makes the text in the list bigger or smaller.
          </li>
