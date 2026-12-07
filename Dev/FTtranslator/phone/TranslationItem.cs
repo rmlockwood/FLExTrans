@@ -4,6 +4,9 @@
 // SIL International
 // 11/7/26
 //
+// Version 3.17.3 - 12/7/26 - Ron Lockwood
+//  TranslationFormatted: the translation with the words that failed to synthesize in red.
+//
 // Version 3.17.2 - 11/8/26 - Ron Lockwood
 //  SourceDirection and TranslationDirection, so a card lays out a right-to-left source or translation right to left.
 //
@@ -16,7 +19,8 @@
 // OVERVIEW (AI generated, then edited)
 //
 // A translation as the main page shows it, made from a HistoryEntry: the current translation (under the text box) and each card of the history below it are one each. Normally that is just the
-// source, small, and the translation, or in red that it failed. In trace mode each also has a trace section (TraceView.xaml) laid out like the web page's result card (web/src/ResultCard.tsx):
+// source, small, and the translation, with any word that failed along the way in red (see FAILED WORDS IN RED), or in red that it failed. In trace mode each also has a trace section
+// (TraceView.xaml) laid out like the web page's result card (web/src/ResultCard.tsx):
 //
 //   the header line           the bundle and when, then the total time and an OK badge, or "Failed after <step>" in red
 //   problem words             the run record's four lists (no parse, no analysis, not linked, not synthesized) as chips, each list under the web page's label
@@ -40,6 +44,20 @@
 // SourceDirection and TranslationDirection are the source's and the translation's flow directions, from the chosen bundle's manifest (sourceRightToLeft, targetRightToLeft), so a history card
 // lays out each line as the text box and the answer panel do. The red error line keeps the default direction, since it's in the UI language.
 //
+// FAILED WORDS IN RED
+//
+// A source word with no parse or no analysis reaches synthesis as an unknown word (^@word<UNK>$), and a target word HermitCrab can't make fails too; either way the synthesizer's cleanup leaves
+// the bare form in the translation (%0%^@word<UNK>$% becomes word), so nothing in the translation itself says which words failed. The run record's Unsynthesized list still has each failed
+// lexical unit, so Highlight() cleans each one as the synthesizer does (Synthesizer.CleanedFailure()) and colours wherever that form appears in the translation, as a whole word, red.
+// TranslationFormatted is what the labels show, in the plain view and in trace mode alike; Translation stays plain, for copying. The record is in the history, so old entries go red too.
+//
+// It matches words rather than carrying the failures' positions through FTOffline, so FTOffline's output, which is checked against the Python translator's, stays exactly as it was. So:
+//  - The same spelling elsewhere in the text, as a good word, goes red too. It's rare: a failed form is usually a lemma or a word the target doesn't know.
+//  - A failed word a Text Out rule has changed no longer matches, and stays the normal colour.
+//  - Matching ignores case, since a failed word at the start of a sentence may be capitalized.
+//  - Unsynthesized also catches an ambiguous word's forms (%2%a%b% gives a), which synthesized fine, so only entries that look like a lexical unit (a ^ or a <tag>) count.
+//  - The red is chosen for the theme when the item is made, as MessageRow's colours are, so it doesn't follow a theme change until the page remakes the items.
+//
 // TRAPS
 //
 //  - The rows are worked out once, when the item is made; only trace mode and the open/closed states change afterwards, and they raise PropertyChanged.
@@ -49,11 +67,12 @@
 // CODE STRUCTURE
 //
 // Section, ProblemGroup, AnalysisRow, MessageRow and StepRow are what TraceView.xaml binds to. TranslationItem: the plain view's properties, then the trace state (TraceMode, IsTraceOpen), then the
-// trace's parts, made by the constructor with the helpers Problems(), Steps() and Seconds().
+// trace's parts, made by the constructor with the helpers Tidy(), Highlight() (FAILED WORDS IN RED), Seconds(), Problems() and StepRows().
 //
 
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 using FTtranslator.Offline;
 using FTtranslator.Phone.Resources.Strings;
@@ -147,6 +166,7 @@ public sealed class TranslationItem : INotifyPropertyChanged
 		this.isTraceOpen = isTraceOpen;
 		Translation = Tidy(entry.Translation);
 		RunResult? record = entry.Record;
+		TranslationFormatted = Highlight(Translation, record?.Unsynthesized ?? new List<string>());
 
 		// The header line: the bundle and when on the left, the time and the outcome on the right
 		HeaderText = entry.Bundle.Length > 0 ? $"{entry.Bundle} · {entry.When.ToString("g", CultureInfo.CurrentCulture)}" : entry.When.ToString("g", CultureInfo.CurrentCulture);
@@ -173,6 +193,9 @@ public sealed class TranslationItem : INotifyPropertyChanged
 
 	public string Source => Entry.Source.Trim();
 	public string Translation { get; }
+
+	// The translation as the labels show it, the failed words in red. See FAILED WORDS IN RED above.
+	public FormattedString TranslationFormatted { get; }
 
 	// Each line's direction: right to left for a right-to-left language, from the bundle's manifest. Set by MainPage when it makes the item; the item's bundle is always the chosen one.
 	public FlowDirection SourceDirection { get; init; } = FlowDirection.LeftToRight;
@@ -248,6 +271,47 @@ public sealed class TranslationItem : INotifyPropertyChanged
 		IEnumerable<string> lines = (translation ?? "").Split('\n').Select(line => string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).Where(line => line.Length > 0);
 
 		return string.Join("\n", lines);
+	}
+
+	// The translation in spans, each whole-word occurrence of a failed form red and the rest left to the label's own colour. See FAILED WORDS IN RED above.
+	static FormattedString Highlight(string translation, IEnumerable<string> failedUnits)
+	{
+		var formatted = new FormattedString();
+
+		// The failed lexical units as the translation has them, without an ambiguous word's forms, each once, longest first so a longer form wins over one it contains
+		List<string> forms = failedUnits.Where(unit => unit.StartsWith('^') || unit.Contains('<')).Select(unit => Synthesizer.CleanedFailure(unit).Trim()).Where(form => form.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(form => form.Length).ToList();
+
+		if (forms.Count == 0)
+		{
+			formatted.Spans.Add(new Span { Text = translation });
+			return formatted;
+		}
+
+		// A form counts only as a whole word: no letter, mark or digit right before or after it
+		string alternatives = string.Join("|", forms.Select(Regex.Escape));
+		var failedWord = new Regex($@"(?<![\p{{L}}\p{{M}}\p{{N}}])(?:{alternatives})(?![\p{{L}}\p{{M}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+		Color red = Application.Current?.RequestedTheme == AppTheme.Dark ? Color.FromArgb("#EF9A9A") : Color.FromArgb("#C62828");
+		int done = 0;
+
+		foreach (Match match in failedWord.Matches(translation))
+		{
+
+			// The text since the last failed word, then the failed word in red
+			if (match.Index > done)
+			{
+				formatted.Spans.Add(new Span { Text = translation[done..match.Index] });
+			}
+
+			formatted.Spans.Add(new Span { Text = match.Value, TextColor = red });
+			done = match.Index + match.Length;
+		}
+
+		if (done < translation.Length)
+		{
+			formatted.Spans.Add(new Span { Text = translation[done..] });
+		}
+
+		return formatted;
 	}
 
 	// The web page's formatting: two decimals under ten seconds, one above

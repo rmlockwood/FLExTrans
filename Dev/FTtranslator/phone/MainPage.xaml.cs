@@ -4,6 +4,9 @@
 // SIL International
 // 11/7/26
 //
+// Version 3.17.6 - 12/7/26 - Ron Lockwood
+//  The current translation shows its failed words in red (TranslationItem.TranslationFormatted).
+//
 // Version 3.17.5 - 11/8/26 - Ron Lockwood
 //  The earlier translations' cards lay out a right-to-left source or translation right to left, as the text box and answer do.
 //
@@ -489,7 +492,7 @@ public partial class MainPage : ContentPage
 		AnswerPanel.IsVisible = current != null;
 		AnswerTrace.BindingContext = current;
 		UpdateAnswerTrace();
-		AnswerLabel.Text = current?.Translation ?? "";
+		AnswerLabel.FormattedText = current?.TranslationFormatted;
 		AnswerLabel.IsVisible = current?.HasTranslation ?? false;
 		AnswerErrorLabel.Text = current?.Error ?? "";
 		AnswerErrorLabel.IsVisible = current?.HasError ?? false;

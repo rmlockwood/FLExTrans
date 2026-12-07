@@ -4,6 +4,9 @@
 // SIL International
 // 11/6/26
 //
+// Version 3.17.1 - 12/7/26 - Ron Lockwood
+//  Synthesizer.CleanedFailure(): a failed lexical unit as cleanup leaves it in the translation, so the phone can show failed words in red.
+//
 // Version 3.17 - 11/6/26 - Ron Lockwood
 //  Initial version. fttranslator/synthesis.py in C#: the target Apertium stream in, the HermitCrab-synthesized text out.
 //
@@ -73,7 +76,8 @@
 // CalculatePrePostPunctuation(), ProcessLUparseError(), ProcessLU() and ConvertToHermitCrab(). Then the DoHermitCrabSynthesis functions: ProduceSynthesisFile(), CreateHermitCrabParsesFile(),
 // Capitalize(), ExtractRootAndFirstTag(), FixUpText(), GetCapitalLemmas() and SynthesizeWithHermitCrab(), and LoadHCSynthDll(), which makes the DLL object. The Python str and file helpers come
 // last (WritePyText(), ReadPyLines(), IsTitle(), CompareCodePoints(), DelSlice(), PySplitWithGroup(), ExpandPyReplacement()). Synthesizer, public and at the end of the file, holds a bundle's
-// synthesis data and the DLL object; its Synthesize() calls ConvertToHermitCrab() and then SynthesizeWithHermitCrab().
+// synthesis data and the DLL object; its Synthesize() calls ConvertToHermitCrab() and then SynthesizeWithHermitCrab(). Its static CleanedFailure() runs FixUpText() on one failed lexical unit
+// from the run record, for a caller (the phone app) that wants to find that word in the cleaned-up translation; it isn't part of the Python port.
 //
 
 using System.Globalization;
@@ -1969,6 +1973,13 @@ public sealed class Synthesizer : IDisposable
 		}
 
 		return (text, errorList.Select(e => (Synthesis.LEVEL_NAMES.TryGetValue(e.Code, out string? level) ? level : "error", e.Message)).ToList());
+	}
+
+	// A failed lexical unit from the run record (RunResult.Unsynthesized, e.g. ^@iba1.1<n><PC.1Sg>$) as cleanup leaves it in the translation (iba). Wrapped back in its %0%...% so FixUpText()
+	// cleans it exactly as it cleaned the synthesized text. Not in synthesis.py; nothing in the translation chain calls it.
+	public static string CleanedFailure(string failedUnit)
+	{
+		return Synthesis.FixUpText("%0%" + failedUnit + "%", true);
 	}
 
 	// Delete the work folder if this Synthesizer made it

@@ -95,7 +95,7 @@
                                     <TapGestureRecognizer Tapped="OnTranslationTapped" />
                                 </VerticalStackLayout.GestureRecognizers>
                                 <Label Text="{Binding Source}" Style="{StaticResource Muted}" FlowDirection="{Binding SourceDirection}" />
-                                <Label Text="{Binding Translation}" FontSize="17" IsVisible="{Binding HasTranslation}" FlowDirection="{Binding TranslationDirection}" />
+                                <Label FormattedText="{Binding TranslationFormatted}" FontSize="17" IsVisible="{Binding HasTranslation}" FlowDirection="{Binding TranslationDirection}" />
                                 <Label Text="{Binding Error}" Style="{StaticResource ErrorText}" IsVisible="{Binding HasError}" />
                             </VerticalStackLayout>
 
