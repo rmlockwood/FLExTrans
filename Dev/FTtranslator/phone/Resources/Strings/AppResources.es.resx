@@ -34,6 +34,13 @@
   <data name="MenuLanguage" xml:space="preserve">
     <value>Idioma…</value>
   </data>
+  <data name="MenuAbout" xml:space="preserve">
+    <value>Acerca de</value>
+  </data>
+  <data name="AboutText" xml:space="preserve">
+    <value>Versión {0} (compilación {1})
+Compilada el {2}</value>
+  </data>
   <data name="LanguageTitle" xml:space="preserve">
     <value>Idioma</value>
   </data>

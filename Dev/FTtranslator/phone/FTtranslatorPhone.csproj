@@ -74,6 +74,17 @@
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
 	</ItemGroup>
 
+	<!--
+		The build date, which the menu's About shows beside the version and build number: an assembly attribute, [AssemblyMetadata("BuildDate", "yyyy-MM-dd")], written by the build each time.
+		The date is the build machine's local date in a fixed, culture-free form; the app shows it in the UI language. MainPage.xaml.cs's OnAboutClicked() reads it.
+	-->
+	<ItemGroup>
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>BuildDate</_Parameter1>
+			<_Parameter2>$([System.DateTime]::Now.ToString('yyyy-MM-dd'))</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\offline\FTOffline.csproj" />
 	</ItemGroup>

@@ -40,6 +40,15 @@
     <value>Language…</value>
     <comment>Menu item. Chooses the language of the app's menus and messages (not of the translations). The app puts a globe before it, so it can be found by someone who can't read the language it's in.</comment>
   </data>
+  <data name="MenuAbout" xml:space="preserve">
+    <value>About</value>
+    <comment>Menu item, the last one. Shows the app's name, version, build number and the date it was built.</comment>
+  </data>
+  <data name="AboutText" xml:space="preserve">
+    <value>Version {0} (build {1})
+Built {2}</value>
+    <comment>The About message, under the app's name (FTtranslator). {0} is the version (3.17), {1} the build number (a whole number that goes up with each build sent to the app stores), {2} the date the app was built, already written out in the UI language. Keep the line break.</comment>
+  </data>
   <data name="LanguageTitle" xml:space="preserve">
     <value>Language</value>
     <comment>Title of the list of UI languages. The languages are listed by their own names (English, Español, Français, Deutsch).</comment>

@@ -4,6 +4,9 @@
 // SIL International
 // 11/7/26
 //
+// Version 3.17.7 - 12/7/26 - Ron Lockwood
+//  An About menu item shows the app's name, version, build number and build date.
+//
 // Version 3.17.6 - 12/7/26 - Ron Lockwood
 //  The current translation shows its failed words in red (TranslationItem.TranslationFormatted).
 //
@@ -90,16 +93,24 @@
 // language names), briefly "Copied" after a tap, and the error if the bundle didn't load. While a translation runs, Translate says "Translating…" (with the seconds so far in trace mode) and the
 // old answer is dimmed. Translate is enabled once there is text, a bundle and no translation running. It doesn't wait for the bundle to load: a translation asked for meanwhile waits for it.
 //
+// ABOUT
+//
+// The menu's last item shows the app's name, its version and build number (the project file's ApplicationDisplayVersion and ApplicationVersion, as AppInfo gives them), and the day it was built.
+// Neither platform records a build date, so the project file stamps one into the app as an assembly attribute (BuildDate, yyyy-MM-dd) and the page shows it in the UI language. The build number
+// is the one App Store Connect and Google Play compare, so it tells two builds of the same version apart.
+//
 // CODE STRUCTURE
 //
 // The constructor reads the history and calls StartUp(), which unpacks the built-in bundles and picks the remembered one. SwitchTo() chooses a bundle, SetDirections() sets the text box's and
 // answer's directions for it, and ShowHistory() shows its translations;
 // OnLanguagePairClicked() and OnAddBundleClicked() are the ways to switch, and OnRemoveBundleClicked() removes one. OnTranslateClicked() translates, with the button's timer, and makes the result current (AddEntry()). ShowCurrent(),
 // UpdateAnswerTrace() and UpdateAnswerSource() fill the answer panel. Then the taps and swipes (OnAnswerTapped(), OnTranslationTapped(), Copy(), OnReuseInvoked(), OnDeleteInvoked()), the menu's
-// other items (OnLanguageClicked(), OnTraceModeClicked(), OnClearHistoryClicked()) and the helpers (SetTraceMode(), SaveHistory(), ShowStatus(), UpdateTranslateButton()).
+// other items (OnLanguageClicked(), OnAboutClicked(), OnTraceModeClicked(), OnClearHistoryClicked()) and the helpers (SetTraceMode(), SaveHistory(), ShowStatus(), UpdateTranslateButton()).
 //
 
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Reflection;
 
 using FTtranslator.Phone.Resources.Strings;
 
@@ -598,6 +609,19 @@ public partial class MainPage : ContentPage
 		var page = new MainPage();
 		page.SourceEditor.Text = SourceEditor.Text;
 		Window.Page = new NavigationPage(page);
+	}
+
+	// The app's name, version (ApplicationDisplayVersion), build number (ApplicationVersion) and the date it was built, the last from the BuildDate attribute the project file stamps in. See
+	// ABOUT above.
+	async void OnAboutClicked(object? sender, EventArgs e)
+	{
+		string? stamp = typeof(MainPage).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(attribute => attribute.Key == "BuildDate")?.Value;
+
+		// The date in the UI language (12 March 2026, 12 de marzo de 2026); the stamp itself if it somehow can't be read as a date
+		string built = DateTime.TryParseExact(stamp, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date) ? date.ToString("D", CultureInfo.CurrentUICulture) : stamp ?? "?";
+		string text = string.Format(AppResources.AboutText, AppInfo.Current.VersionString, AppInfo.Current.BuildString, built);
+
+		await DisplayAlertAsync(AppInfo.Current.Name, text, AppResources.Ok);
 	}
 
 	void OnTraceModeClicked(object? sender, EventArgs e)
