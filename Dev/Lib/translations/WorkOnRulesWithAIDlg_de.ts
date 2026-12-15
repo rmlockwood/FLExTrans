@@ -348,5 +348,37 @@ Es wurde nichts an die KI gesendet. Korrigieren Sie den Makronamen und versuchen
       <source>Opened the transfer rules file in the XML editor. After you save there, click Refresh Rules so this window picks up your changes.</source>
       <translation>Die Übertragungsregeldatei wurde im XML-Editor geöffnet. Klicken Sie nach dem Speichern dort auf Regeln aktualisieren, damit dieses Fenster Ihre Änderungen übernimmt.</translation>
     </message>
+    <message>
+      <source>The key must be a {provider} key. To use a different AI service, first change the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view).</source>
+      <translation>Der Schlüssel muss ein {provider}-Schlüssel sein. Um einen anderen KI-Dienst zu verwenden, ändern Sie zuerst den KI-Anbieter und das KI-Modell im FLExTrans-Einstellungswerkzeug (Abschnitt KI-Assistent, Ansicht Vollständig).</translation>
+    </message>
+    <message>
+      <source>This looks like a {owner} API key, but AI Rule Studio is set to use {provider}, so the key will not work.
+
+To use {owner}, answer No, then change the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view) and enter the key again.
+
+Save this key for {provider} anyway?</source>
+      <translation>Dies scheint ein {owner}-API-Schlüssel zu sein, aber das KI-Regelstudio ist auf {provider} eingestellt, daher wird der Schlüssel nicht funktionieren.
+
+Um {owner} zu verwenden, antworten Sie mit Nein, ändern Sie dann den KI-Anbieter und das KI-Modell im FLExTrans-Einstellungswerkzeug (Abschnitt KI-Assistent, Ansicht Vollständig) und geben Sie den Schlüssel erneut ein.
+
+Diesen Schlüssel trotzdem für {provider} speichern?</translation>
+    </message>
+    <message>
+      <source>{provider} did not accept your API key.</source>
+      <translation>{provider} hat Ihren API-Schlüssel nicht akzeptiert.</translation>
+    </message>
+    <message>
+      <source>The key looks like a {owner} key.</source>
+      <translation>Der Schlüssel sieht aus wie ein {owner}-Schlüssel.</translation>
+    </message>
+    <message>
+      <source>Check the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view): they must match the AI service your key is from. To enter a different {provider} key, use the Change API key button.</source>
+      <translation>Überprüfen Sie den KI-Anbieter und das KI-Modell im FLExTrans-Einstellungswerkzeug (Abschnitt KI-Assistent, Ansicht Vollständig): Sie müssen zu dem KI-Dienst passen, von dem Ihr Schlüssel stammt. Um einen anderen {provider}-Schlüssel einzugeben, verwenden Sie die Schaltfläche API-Schlüssel ändern.</translation>
+    </message>
+    <message>
+      <source>API key not accepted</source>
+      <translation>API-Schlüssel nicht akzeptiert</translation>
+    </message>
   </context>
 </TS>

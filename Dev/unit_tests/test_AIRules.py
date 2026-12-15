@@ -154,6 +154,36 @@ class TestUnknownModelError(unittest.TestCase):
         self.assertEqual(err.model, 'gemini-1.0-pro')
         self.assertIsInstance(err, RuntimeError)
 
+class TestInvalidApiKeyError(unittest.TestCase):
+
+    def test_message_names_provider_and_settings(self):
+
+        err = AIRules.InvalidApiKeyError('Anthropic Claude')
+        text = str(err)
+
+        self.assertIn('Anthropic Claude', text)
+        self.assertIn('AI Provider', text)
+        self.assertEqual(err.providerDisplay, 'Anthropic Claude')
+        self.assertIsInstance(err, RuntimeError)
+
+class TestGuessKeyOwner(unittest.TestCase):
+
+    def test_recognizes_each_provider(self):
+
+        self.assertIs(AIRules.guessKeyOwner('AIzaSyExample'), AIRules.PROVIDERS['gemini'])
+        self.assertIs(AIRules.guessKeyOwner('sk-proj-Example'), AIRules.PROVIDERS['openai'])
+
+    def test_anthropic_key_not_credited_to_openai(self):
+
+        # Anthropic keys also start with OpenAI's "sk-"; the longer prefix must win.
+        self.assertIs(AIRules.guessKeyOwner('sk-ant-api03-Example'), AIRules.PROVIDERS['anthropic'])
+
+    def test_unknown_or_empty(self):
+
+        self.assertIsNone(AIRules.guessKeyOwner('xyz-unknown'))
+        self.assertIsNone(AIRules.guessKeyOwner(''))
+        self.assertIsNone(AIRules.guessKeyOwner(None))
+
 # ---------------------------------------------------------------------------
 # Provider registry
 # ---------------------------------------------------------------------------

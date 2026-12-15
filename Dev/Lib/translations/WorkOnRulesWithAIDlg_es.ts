@@ -348,5 +348,37 @@ No se envió nada a la IA. Corrige el nombre de la macro e inténtalo de nuevo.<
       <source>Opened the transfer rules file in the XML editor. After you save there, click Refresh Rules so this window picks up your changes.</source>
       <translation>Se abrió el archivo de reglas de transferencia en el editor XML. Después de guardar allí, haz clic en Actualizar reglas para que esta ventana recoja tus cambios.</translation>
     </message>
+    <message>
+      <source>The key must be a {provider} key. To use a different AI service, first change the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view).</source>
+      <translation>La clave debe ser una clave de {provider}. Para usar otro servicio de IA, primero cambia el Proveedor de IA y el Modelo de IA en la herramienta de Configuración de FLExTrans (sección Asistente de IA, vista Completo).</translation>
+    </message>
+    <message>
+      <source>This looks like a {owner} API key, but AI Rule Studio is set to use {provider}, so the key will not work.
+
+To use {owner}, answer No, then change the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view) and enter the key again.
+
+Save this key for {provider} anyway?</source>
+      <translation>Esta parece ser una clave API de {owner}, pero el Estudio de reglas con IA está configurado para usar {provider}, así que la clave no funcionará.
+
+Para usar {owner}, responde No, luego cambia el Proveedor de IA y el Modelo de IA en la herramienta de Configuración de FLExTrans (sección Asistente de IA, vista Completo) e ingresa la clave de nuevo.
+
+¿Guardar esta clave para {provider} de todos modos?</translation>
+    </message>
+    <message>
+      <source>{provider} did not accept your API key.</source>
+      <translation>{provider} no aceptó tu clave API.</translation>
+    </message>
+    <message>
+      <source>The key looks like a {owner} key.</source>
+      <translation>La clave parece ser de {owner}.</translation>
+    </message>
+    <message>
+      <source>Check the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view): they must match the AI service your key is from. To enter a different {provider} key, use the Change API key button.</source>
+      <translation>Revisa el Proveedor de IA y el Modelo de IA en la herramienta de Configuración de FLExTrans (sección Asistente de IA, vista Completo): deben corresponder al servicio de IA del que proviene tu clave. Para ingresar otra clave de {provider}, usa el botón Cambiar la clave API.</translation>
+    </message>
+    <message>
+      <source>API key not accepted</source>
+      <translation>Clave API no aceptada</translation>
+    </message>
   </context>
 </TS>
