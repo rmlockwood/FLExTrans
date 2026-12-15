@@ -98,6 +98,12 @@ Compilée le {2}</value>
   <data name="Copied" xml:space="preserve">
     <value>Copié</value>
   </data>
+  <data name="TraceMenuShown" xml:space="preserve">
+    <value>Élément de menu Mode trace affiché</value>
+  </data>
+  <data name="TraceMenuHidden" xml:space="preserve">
+    <value>Élément de menu Mode trace masqué</value>
+  </data>
   <data name="ChooseBundleZip" xml:space="preserve">
     <value>Choisissez le zip d'un paquet</value>
   </data>

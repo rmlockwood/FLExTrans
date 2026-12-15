@@ -125,6 +125,14 @@ Built {2}</value>
     <value>Copied</value>
     <comment>Status line for a moment after a translation is copied.</comment>
   </data>
+  <data name="TraceMenuShown" xml:space="preserve">
+    <value>Trace mode menu item shown</value>
+    <comment>Status line for a moment after tapping the title 7 times showed the hidden Trace mode menu item.</comment>
+  </data>
+  <data name="TraceMenuHidden" xml:space="preserve">
+    <value>Trace mode menu item hidden</value>
+    <comment>Status line for a moment after tapping the title 7 times hid the Trace mode menu item again (and turned trace mode off).</comment>
+  </data>
   <data name="ChooseBundleZip" xml:space="preserve">
     <value>Choose a bundle zip</value>
     <comment>Title of the file picker.</comment>

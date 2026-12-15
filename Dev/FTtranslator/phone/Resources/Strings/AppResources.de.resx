@@ -98,6 +98,12 @@ Erstellt am {2}</value>
   <data name="Copied" xml:space="preserve">
     <value>Kopiert</value>
   </data>
+  <data name="TraceMenuShown" xml:space="preserve">
+    <value>Menüpunkt Trace-Modus eingeblendet</value>
+  </data>
+  <data name="TraceMenuHidden" xml:space="preserve">
+    <value>Menüpunkt Trace-Modus ausgeblendet</value>
+  </data>
   <data name="ChooseBundleZip" xml:space="preserve">
     <value>Paket-ZIP auswählen</value>
   </data>

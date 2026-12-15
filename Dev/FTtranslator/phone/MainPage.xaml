@@ -3,7 +3,7 @@
 	FTtranslator's one page, all of it scrolling together: the text box, the current translation right under it (tinted, so it's easy to find; tap it to copy), the language pair and Translate,
 	the current translation's trace (trace mode only), then the earlier translations. Tap an earlier one to copy it; swipe it right to put its source back in the box, left to delete it. Tap the
 	language pair to switch bundles. The menu (⋮) switches bundles too, adds or updates one from a zip, removes one, turns trace mode on and off, clears the history, chooses the UI language and shows
-	About (the version, build number and build date). See MainPage.xaml.cs.
+	About (the version, build number and build date). The Trace mode item is hidden until the title is tapped 7 times quickly; 7 more taps hide it again. See MainPage.xaml.cs.
 -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -12,11 +12,23 @@
              x:Class="FTtranslator.Phone.MainPage"
              Title="FTtranslator">
 
+    <!-- The title, as a label so it can be tapped: 7 quick taps show or hide the menu's Trace mode item (see TRACE MODE in MainPage.xaml.cs). It looks like the plain title would, in the bar's text color. -->
+    <NavigationPage.TitleView>
+        <Label x:Name="TitleLabel" Text="FTtranslator" FontSize="20" FontAttributes="Bold" VerticalOptions="Center" VerticalTextAlignment="Center" HorizontalOptions="Start"
+               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}">
+            <Label.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnTitleTapped" />
+            </Label.GestureRecognizers>
+        </Label>
+    </NavigationPage.TitleView>
+
     <!-- The text comes from Resources/Strings/AppResources*.resx, in the phone's language. FTtranslator is the app's name and isn't translated. -->
     <ContentPage.ToolbarItems>
         <ToolbarItem Text="{x:Static res:AppResources.MenuLanguagePair}" Order="Secondary" Clicked="OnLanguagePairClicked" />
         <ToolbarItem Text="{x:Static res:AppResources.MenuAddBundle}" Order="Secondary" Clicked="OnAddBundleClicked" />
         <ToolbarItem Text="{x:Static res:AppResources.MenuRemoveBundle}" Order="Secondary" Clicked="OnRemoveBundleClicked" />
+
+        <!-- Taken out of the menu in MainPage.xaml.cs until the title gesture shows it: a ToolbarItem has no IsVisible -->
         <ToolbarItem x:Name="TraceModeItem" Text="{x:Static res:AppResources.MenuTraceMode}" Order="Secondary" Clicked="OnTraceModeClicked" />
         <ToolbarItem Text="{x:Static res:AppResources.ClearHistory}" Order="Secondary" Clicked="OnClearHistoryClicked" />
 

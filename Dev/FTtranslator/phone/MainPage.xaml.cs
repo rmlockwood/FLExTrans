@@ -4,6 +4,9 @@
 // SIL International
 // 11/7/26
 //
+// Version 3.17.8 - 12/14/26 - Ron Lockwood
+//  The Trace mode menu item is hidden until the app's title is tapped 7 times; 7 more taps hide it and turn trace mode off.
+//
 // Version 3.17.7 - 12/7/26 - Ron Lockwood
 //  An About menu item shows the app's name, version, build number and build date.
 //
@@ -31,8 +34,16 @@
 // OVERVIEW (AI generated, then edited)
 //
 // Type a sentence, tap Translate, and the translation appears right under the text box, in large type on a tinted panel, so it's the first thing the eye finds. Below the language pair and
-// Translate come the earlier translations, newest first. That's the whole normal screen. Trace mode, turned on from the menu and remembered, adds a "Trace" section under the current translation
-// and on each earlier one (see TranslationItem.cs), shows the seconds on Translate while a translation runs, and keeps each new translation's Apertium streams (TranslatorService).
+// Translate come the earlier translations, newest first. That's the whole normal screen. Trace mode, turned on from a hidden menu item and remembered, adds a "Trace" section under the current
+// translation and on each earlier one (see TranslationItem.cs), shows the seconds on Translate while a translation runs, and keeps each new translation's Apertium streams (TranslatorService).
+//
+// TRACE MODE
+//
+// Trace mode is for whoever builds the bundle, not for the people who use it to translate, so its menu item is hidden. Tapping the title ("FTtranslator", a label in NavigationPage.TitleView)
+// 7 times, each tap within 3 seconds of the last, shows it, the way Android hides its Developer options behind 7 taps on the build number; 7 more taps hide it. The status line says which
+// for a moment. Whether it shows is remembered ("traceMenu"); before anything sets it, it shows exactly when trace mode is on, so a phone that had trace mode on before the item was hidden
+// still has the way to turn it off. Hiding the item turns trace mode off for the same reason: traces never show without the menu item that turns them off. A ToolbarItem has no IsVisible,
+// so ShowTraceMenuItem() takes TraceModeItem out of ToolbarItems and puts it back at the place the XAML gave it.
 //
 // BUNDLES
 //
@@ -105,7 +116,8 @@
 // answer's directions for it, and ShowHistory() shows its translations;
 // OnLanguagePairClicked() and OnAddBundleClicked() are the ways to switch, and OnRemoveBundleClicked() removes one. OnTranslateClicked() translates, with the button's timer, and makes the result current (AddEntry()). ShowCurrent(),
 // UpdateAnswerTrace() and UpdateAnswerSource() fill the answer panel. Then the taps and swipes (OnAnswerTapped(), OnTranslationTapped(), Copy(), OnReuseInvoked(), OnDeleteInvoked()), the menu's
-// other items (OnLanguageClicked(), OnAboutClicked(), OnTraceModeClicked(), OnClearHistoryClicked()) and the helpers (SetTraceMode(), SaveHistory(), ShowStatus(), UpdateTranslateButton()).
+// other items (OnLanguageClicked(), OnAboutClicked(), OnTraceModeClicked(), OnClearHistoryClicked()), the title's taps that show and hide the Trace mode item (OnTitleTapped(),
+// ShowTraceMenuItem()) and the helpers (SetTraceMode(), SaveHistory(), ShowStatus(), UpdateTranslateButton()).
 //
 
 using System.Collections.ObjectModel;
@@ -122,6 +134,11 @@ public partial class MainPage : ContentPage
 	const string TraceModeKey = "traceMode";
 	const string BundleKey = "bundle";
 
+	// Where it's remembered whether the menu shows the Trace mode item, and the title taps that show or hide it. See TRACE MODE above.
+	const string TraceMenuKey = "traceMenu";
+	const int TitleTapsToToggle = 7;
+	static readonly TimeSpan TitleTapWindow = TimeSpan.FromSeconds(3);
+
 	// Shared by every page the app builds, since choosing a language builds a new one. See THE UI LANGUAGE above.
 	static readonly TranslatorService translator = new TranslatorService();
 	static readonly HistoryStore historyStore = new HistoryStore();
@@ -135,6 +152,11 @@ public partial class MainPage : ContentPage
 	bool traceMode;
 	bool busy;
 
+	// The title taps so far and when the last came; where the XAML put the Trace mode item, to put it back there
+	int titleTaps;
+	DateTime lastTitleTap;
+	readonly int traceModeItemIndex;
+
 	// What the status line shows when nothing else is: the language pair once the bundle has loaded
 	string idleStatus = AppResources.Loading;
 
@@ -143,6 +165,10 @@ public partial class MainPage : ContentPage
 		InitializeComponent();
 		LanguageItem.Text = $"🌐 {AppResources.MenuLanguage}";
 		traceMode = Preferences.Default.Get(TraceModeKey, false);
+
+		// The Trace mode item shows only once the title gesture showed it, or while trace mode is on. See TRACE MODE above.
+		traceModeItemIndex = ToolbarItems.IndexOf(TraceModeItem);
+		ShowTraceMenuItem(Preferences.Default.Get(TraceMenuKey, traceMode));
 
 		// Read from the file only by the first page; a page built for a new language takes the same list
 		loadedHistory ??= historyStore.Load();
@@ -628,6 +654,55 @@ public partial class MainPage : ContentPage
 	{
 		SetTraceMode(!traceMode);
 		Preferences.Default.Set(TraceModeKey, traceMode);
+	}
+
+	// Count the title's taps; the 7th in a row, each within 3 seconds of the last, shows the Trace mode item or hides it (turning trace mode off). See TRACE MODE above.
+	async void OnTitleTapped(object? sender, TappedEventArgs e)
+	{
+		DateTime now = DateTime.Now;
+		titleTaps = now - lastTitleTap <= TitleTapWindow ? titleTaps + 1 : 1;
+		lastTitleTap = now;
+
+		if (titleTaps < TitleTapsToToggle)
+		{
+			return;
+		}
+
+		titleTaps = 0;
+		bool shown = !ToolbarItems.Contains(TraceModeItem);
+		ShowTraceMenuItem(shown);
+		Preferences.Default.Set(TraceMenuKey, shown);
+
+		// No traces without the menu item that turns them off
+		if (!shown && traceMode)
+		{
+			SetTraceMode(false);
+			Preferences.Default.Set(TraceModeKey, false);
+		}
+
+		// The status line says what happened for a moment, as after a copy; a running translation keeps it
+		if (busy)
+		{
+			return;
+		}
+
+		ShowStatus(shown ? AppResources.TraceMenuShown : AppResources.TraceMenuHidden);
+		await Task.Delay(1500);
+		ShowStatus(idleStatus);
+	}
+
+	// Put the Trace mode item in the menu, where the XAML has it, or take it out. See TRACE MODE above.
+	void ShowTraceMenuItem(bool shown)
+	{
+
+		if (shown && !ToolbarItems.Contains(TraceModeItem))
+		{
+			ToolbarItems.Insert(Math.Min(traceModeItemIndex, ToolbarItems.Count), TraceModeItem);
+		}
+		else if (!shown)
+		{
+			ToolbarItems.Remove(TraceModeItem);
+		}
 	}
 
 	// Clears the chosen language pair's history; the other pairs' stays
