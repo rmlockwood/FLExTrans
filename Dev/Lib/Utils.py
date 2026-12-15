@@ -5,6 +5,9 @@
 #   SIL International
 #   7/23/2014
 #
+#   Version 3.17.5 - 12/11/26 - Ron Lockwood
+#    Added isHeadless so modules can skip windows that would hang an unattended run of the automated testbed.
+#
 #   Version 3.17.4 - 10/6/26 - Ron Lockwood
 #    Added reportTestbedFileMissing so the testbed modules share one testbed-file-does-not-exist message that points users to the Live Rule Tester.
 #
@@ -278,7 +281,8 @@
 #   isProjectPath, targetProjectExists, targetProjectDisplayName, getFlexProjectsDir, normalizeProjectPath, projectOpenName, projectLinkName, openTargetProject); category and inflection-class checks (get_categories, check_for_cat_errors); text lists (getSourceTextList, getTextVernacularTitle, getTextName, getTextDisplayName,
 #   loadSourceTextList); error-list handling (processErrorList, reportTestbedFileMissing, checkForFatalError); sense-link helpers (getTargetSenseInfo, writeSenseHyperLink); feature and affix queries used by the Rule
 #   Assistant (getLemmasForFeature, getAffixTemplates, getStemFeatures, getInflectionTags); Apertium escaping; and finally path, translation and date-formatting helpers (shortenPathForDisplay,
-#   loadTranslations, LocalizedDateTimeFormatter, get_short_path).
+#   loadTranslations, LocalizedDateTimeFormatter, get_short_path). Last is isHeadless, which tells a module that no one is watching (the FLEXTRANS_HEADLESS environment variable is set by the
+#   automated testbed runner), so it must not open a window that waits for an answer.
 #
 
 import re
@@ -1714,3 +1718,11 @@ def get_short_dir_only_path(full_path):
     file_name = os.path.basename(full_path)
     short_dir = get_short_path(dir_path)
     return os.path.join(short_dir, file_name)
+
+# The environment variable the automated testbed runner sets when it runs FlexTools collections with no window open
+HEADLESS_ENV_VAR = 'FLEXTRANS_HEADLESS'
+
+def isHeadless():
+    '''True when FLExTrans is being run unattended (e.g. by the automated testbed runner). Modules check this to skip optional windows, which would otherwise wait forever for an answer.'''
+
+    return bool(os.environ.get(HEADLESS_ENV_VAR))

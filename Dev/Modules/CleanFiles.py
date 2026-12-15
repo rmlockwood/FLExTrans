@@ -5,6 +5,9 @@
 #   SIL International
 #   11/25/2021
 #
+#   Version 3.17.4 - 12/11/26 - Ron Lockwood
+#    Don't offer to delete old backup copies or testbed results in a headless run, where the window would hang the run.
+#
 #   Version 3.17.3 - 11/10/26 - Ron Lockwood
 #    Fixes #1645. The delete-old-files dialogs now say that more than 100 items are over 12 months old instead of "some of them are old".
 #
@@ -124,7 +127,8 @@
 #   After the docs dictionary come the functions for deleting old items: copyCountText() and runCountText() word the counts beside each age, then offerToDeleteOldBackupCopies() and offerToDeleteOldTestbedResults(),
 #   which each gather their dated items, open DeleteOldFilesDlg if there is anything to offer, and delete what the user agreed to. MainFunction(), which FlexTools calls, reads the settings, logs to
 #   Mixpanel, and then deletes the files in this order: the setting-based and makefile files, the target dictionary files, the cache files, the LiveRuleTester folder, the HermitCrab files, the
-#   Generate files and the Rule Assistant files. Last it calls the two offer functions. The FlexToolsModule declaration is at the bottom.
+#   Generate files and the Rule Assistant files. Last it calls the two offer functions, unless Utils.isHeadless() says the run is unattended, since their windows would wait forever for an answer.
+#   The FlexToolsModule declaration is at the bottom.
 #
 
 import os
@@ -164,7 +168,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'Testbed', 'DeleteOld
 #----------------------------------------------------------------
 # Documentation that the user sees:
 docs = {FTM_Name       : _translate("CleanFiles", "Clean Files"),
-        FTM_Version    : "3.17.3",
+        FTM_Version    : "3.17.4",
         FTM_ModifiesDB : False,
         FTM_Synopsis   : _translate("CleanFiles", "Remove generated files to force each FLExTrans module to regenerate everything"),
         FTM_Help       : "",  
@@ -548,8 +552,11 @@ def MainFunction(DB, report, modify=True):
         pass # ignore errors
 
     # Housekeeping for things that pile up rather than get regenerated. Each asks first, and only now and then (see DeleteOldFilesDlg.shouldAsk()).
-    offerToDeleteOldBackupCopies(report)
-    offerToDeleteOldTestbedResults(configMap, report)
+    # Skip it in an unattended (headless) run such as the automated testbed: nobody is there to answer the window, so the run would hang waiting for it.
+    if not Utils.isHeadless():
+
+        offerToDeleteOldBackupCopies(report)
+        offerToDeleteOldTestbedResults(configMap, report)
 
 #----------------------------------------------------------------
 # define the FlexToolsModule

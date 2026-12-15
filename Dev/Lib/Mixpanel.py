@@ -4,6 +4,9 @@
 #   SIL International
 #   9/6/2024
 #
+#   Version 3.17.1 - 12/11/26 - Ron Lockwood
+#    Send nothing (and ask nothing) in a headless run, such as the automated testbed. Added the code description block at the top with an overview, the opt-out question and code structure.
+#
 #   Version 3.17 - 8/26/26 - Ron Lockwood
 #    Bumped version.
 #
@@ -31,8 +34,28 @@
 #   Version 3.11 - 9/6/24 - Ron Lockwood
 #    Enhanced the functions to check for an opt out question. Use the Write Config Value function
 #
-#   Usage statistics logging with the online service Mixpanel
+#   OVERVIEW (AI generated, then edited)
 #
+#   Sends anonymous usage statistics to the online service Mixpanel, so the FLExTrans developers can see which modules get used and with which FLExTrans versions. Each module calls
+#   LogModuleStarted() near the top of its main function. Nothing personally identifiable is sent: just a random user id, the FLExTrans version, the module name and version, and the IP address
+#   (which Mixpanel uses for a rough location). Every failure - no network, Mixpanel down, a bad setting - is swallowed, because statistics must never stop a module from running.
+#
+#   THE OPT-OUT QUESTION
+#
+#   The first time a module logs, GetUserID() asks the user in a message box whether to opt out. The answer is stored in FlexTrans.config (LogStatistics plus LogStatisticsOptOutQuestion = y so it
+#   isn't asked again), and the random user id is created and stored the first time statistics are allowed.
+#
+#   HEADLESS RUNS
+#
+#   When Utils.isHeadless() is true (the automated testbed runner sets it), LogModuleStarted() returns straight away. That keeps test runs out of the usage numbers, and it matters for more than
+#   tidiness: a project whose config never answered the opt-out question would otherwise pop up the message box and hang the unattended run.
+#
+#   CODE STRUCTURE
+#
+#   GetIPAddress() looks up the public IP once per session (cached). GetUserID() asks the opt-out question if needed and returns the stored or new user id, or None when statistics are off.
+#   LogModuleStarted() is the only function modules call; it uses the other two and sends the 'Started Module' event.
+#
+
 import functools
 import os
 import mixpanel
@@ -43,6 +66,7 @@ from PyQt6.QtWidgets import QMessageBox, QApplication
 
 import ReadConfig
 import FTPaths
+import Utils
 
 # Define _translate for convenience
 _translate = QCoreApplication.translate
@@ -99,6 +123,11 @@ def GetUserID(configMap, report):
     return userid
 
 def LogModuleStarted(configMap, report, module_name, module_version):
+
+    # Don't log (or ask the opt-out question) in an unattended run, e.g. the automated testbed; the question's message box would hang it, and test runs shouldn't count as usage
+    if Utils.isHeadless():
+
+        return
 
     TOKEN = '6ff276f1801f0d98cb8d73ce12355c83'
     try:
