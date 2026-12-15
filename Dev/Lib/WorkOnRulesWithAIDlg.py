@@ -5,6 +5,10 @@
 #   SIL International
 #   7/2/26
 #
+#   Version 3.17.12 - 12/14/26 - Ron Lockwood
+#    Fixes #1683. The API-key prompt now says the key must match the configured provider and warns (before saving) when the key looks like another service's. A key the provider rejects
+#    now gets its own message, relayed through a new invalidApiKey signal, naming the likely mix-up and pointing at the AI Provider / AI Model settings instead of the SDK's raw 401 text.
+#
 #   Version 3.17.11 - 10/10/26 - Ron Lockwood
 #    After a modification is approved and written, the preview returns to the single-pane view of the rule as now in the file, which also becomes the current rule for a further modify.
 #
@@ -187,10 +191,11 @@
 #
 #   THREADING
 #
-#   A provider call takes many seconds, so GenerateWorker runs it on a QThread and reports back through four signals: finished, failed, rateLimited, and unknownModel. The last two exist so
-#   the two provider errors that a user can actually act on get a plain-language dialog instead of raw SDK text - a 429 says how long to wait, a 404 on the model name says which model is
-#   missing and which setting to change. unknownModel carries the model and provider names rather than a finished sentence, because the sentence has to be composed here to be translatable
-#   (AIRules is Qt-free and can only produce the English one). Everything else arrives on `failed` and is shown as-is.
+#   A provider call takes many seconds, so GenerateWorker runs it on a QThread and reports back through five signals: finished, failed, rateLimited, unknownModel and invalidApiKey. The last
+#   three exist so the provider errors that a user can actually act on get a plain-language dialog instead of raw SDK text - a 429 says how long to wait, a 404 on the model name says which
+#   model is missing and which setting to change, and a rejected key says to check that the provider and model settings match the service the key came from (#1683: a user asked for an
+#   Anthropic key pasted a Gemini one, and the window kept showing Claude until the first request failed with a bare 401). unknownModel and invalidApiKey carry names rather than a finished
+#   sentence, because the sentence has to be composed here to be translatable (AIRules is Qt-free and can only produce the English one). Everything else arrives on `failed` and is shown as-is.
 #
 #   PROVIDER AND MODEL
 #
@@ -211,7 +216,8 @@
 #
 #   CODE STRUCTURE
 #
-#   promptForApiKey asks for a key and stores it in the provider's credential-vault slot (used both on first run and by the Change API key button). PasteDataDlg is the paste-and-review grid
+#   promptForApiKey asks for a key and stores it in the provider's credential-vault slot (used both on first run and by the Change API key button); when AIRules.guessKeyOwner says the key
+#   belongs to a different provider, it warns before saving and defaults to not saving, since a key in the wrong provider's slot can only fail later. PasteDataDlg is the paste-and-review grid
 #   for interlinearized example data, bolding record-start rows and the label column and laying out right-to-left scripts accordingly. GenerateWorker is the background-thread wrapper
 #   described above.
 #
@@ -227,7 +233,7 @@
 #   list/splitter sizing, the preview view helpers (createPreviewView, warmUpPreview, ensurePreview, blankPreview, the zoom trio), closeEvent (which offers to write a pending draft and
 #   cleans up the Open-in-XXE temp folders), the small selection accessors, offerToWritePendingDraft, the tab and list-selection handlers, reloadRules, the Source/Target Data handlers, the
 #   prompt helpers (cleanDescription, gatherMacrosForPrompt, warnMissingMacros), the three action handlers (onCreate, onModify, onExplain) which all funnel into startRuleGeneration ->
-#   startWorker, then the result handlers (onGenerateFinished, showValidationFailed, onGenerateFailed, onRateLimited, onUnknownModel), the model-picker trio (populateModelCombo,
+#   startWorker, then the result handlers (onGenerateFinished, showValidationFailed, onGenerateFailed, onRateLimited, onUnknownModel, onInvalidApiKey), the model-picker trio (populateModelCombo,
 #   applyModelChoice, rememberWorkingModel), onChangeApiKey, and finally approveDraft (the only thing here that causes the real transfer file to be written - through AIRules.applyRule, which
 #   backs it up first) with showWrittenModification, onOpenRuleFile and onOpenInXxe.
 #
@@ -270,6 +276,9 @@ def promptForApiKey(provider, parent=None):
 
     label = _translate('WorkOnRulesWithAI', 'Enter your {provider} API key. It is stored securely in the credential vault (Windows Credential Manager), not in any project file.\n\nGet a key at:\n{url}').format(provider=provider.displayName, url=provider.keyUrl)
 
+    # Say plainly that the key must match the configured provider - a user holding a key from another service otherwise just pastes it in (#1683).
+    label += '\n\n' + _translate('WorkOnRulesWithAI', 'The key must be a {provider} key. To use a different AI service, first change the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view).').format(provider=provider.displayName)
+
     # Pre-fill with the key currently in effect for this provider (vault, or an env-var fallback) so "Change API key" shows the existing key rather than a blank box. Empty on first entry.
     currentKey = AIRules.resolveApiKey(provider) or ''
 
@@ -278,6 +287,19 @@ def promptForApiKey(provider, parent=None):
 
     if not ok or not key:
         return None
+
+    # If the key's prefix says it belongs to another provider, it can't work here - warn before saving it into this provider's slot. Only a hint (key formats can change), so the
+    # user may still save it; the default answer is No.
+    owner = AIRules.guessKeyOwner(key)
+
+    if owner is not None and owner is not provider:
+
+        msg = _translate('WorkOnRulesWithAI', 'This looks like a {owner} API key, but AI Rule Studio is set to use {provider}, so the key will not work.\n\nTo use {owner}, answer No, then change '
+                         'the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view) and enter the key again.\n\nSave this key for {provider} anyway?').format(owner=owner.displayName, provider=provider.displayName)
+        answer = QMessageBox.warning(parent, _translate('WorkOnRulesWithAI', 'API key'), msg, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+
+        if answer != QMessageBox.StandardButton.Yes:
+            return None
 
     try:
         AIRules.setStoredApiKey(provider, key)
@@ -449,6 +471,7 @@ class GenerateWorker(QObject):
     failed = pyqtSignal(str)
     rateLimited = pyqtSignal(str)   # friendly "try again in N s" message
     unknownModel = pyqtSignal(str, str)   # (model, provider display name) - the two fields the localized "model not available" message needs
+    invalidApiKey = pyqtSignal(str)   # provider display name - the provider refused the key (often another service's key, #1683)
 
     def __init__(self, fn, params: dict):
 
@@ -468,6 +491,9 @@ class GenerateWorker(QObject):
         # The fields travel instead of the message text so the dialog can say it in the interface language (AIRules stays Qt-free and can only produce the English sentence).
         except AIRules.UnknownModelError as err:
             self.unknownModel.emit(err.model, err.providerDisplay)
+
+        except AIRules.InvalidApiKeyError as err:
+            self.invalidApiKey.emit(err.providerDisplay)
 
         except Exception as err:
             self.failed.emit(str(err))
@@ -1166,6 +1192,7 @@ class WorkOnRulesWithAIDlg(QDialog):
         self.worker.failed.connect(self.onGenerateFailed)
         self.worker.rateLimited.connect(self.onRateLimited)
         self.worker.unknownModel.connect(self.onUnknownModel)
+        self.worker.invalidApiKey.connect(self.onInvalidApiKey)
         self.genThread.start()
 
     def setBusy(self, busy: bool):
@@ -1376,6 +1403,31 @@ class WorkOnRulesWithAIDlg(QDialog):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(_translate('WorkOnRulesWithAI', 'Model not available'))
+        box.setText(summary + '\n\n' + guidance)
+        box.exec()
+
+    def onInvalidApiKey(self, providerDisplay):
+        '''The provider refused the API key. The commonest cause is a key from a different AI service entered when asked for this provider's (#1683) - the window still shows this provider and
+        its model, so nothing looks wrong until a request fails. Name that likely mistake when the key's prefix shows it, and point at the settings that choose the provider and model.'''
+
+        self.cleanupThread()
+        self.setBusy(False)
+        self.ui.statusLabel.setText(_translate('WorkOnRulesWithAI', 'Generation failed.'))
+
+        summary = _translate('WorkOnRulesWithAI', '{provider} did not accept your API key.').format(provider=providerDisplay)
+
+        # The key in effect is the one resolveApiKey returns (vault, then env var) - the same one the client was built with.
+        owner = AIRules.guessKeyOwner(AIRules.resolveApiKey(self.engine.provider))
+
+        if owner is not None and owner is not self.engine.provider:
+            summary += ' ' + _translate('WorkOnRulesWithAI', 'The key looks like a {owner} key.').format(owner=owner.displayName)
+
+        guidance = _translate('WorkOnRulesWithAI', 'Check the AI Provider and AI Model in the FLExTrans Settings tool (AI Assistant section, Full view): they must match the AI service your key is from. '
+                              'To enter a different {provider} key, use the Change API key button.').format(provider=providerDisplay)
+
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(_translate('WorkOnRulesWithAI', 'API key not accepted'))
         box.setText(summary + '\n\n' + guidance)
         box.exec()
 

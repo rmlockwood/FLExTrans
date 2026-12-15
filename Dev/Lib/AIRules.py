@@ -5,6 +5,10 @@
 #   SIL International
 #   7/2/26
 #
+#   Version 3.17.9 - 12/14/26 - Ron Lockwood
+#    Fixes #1683. A key the provider rejects (401, or Gemini's 400 "API key not valid") now raises InvalidApiKeyError instead of the SDK's raw text, and guessKeyOwner recognizes which
+#    provider a key belongs to from its prefix, so a Gemini key pasted into the Anthropic prompt can be caught and the user pointed at the AI Provider / AI Model settings.
+#
 #   Version 3.17.8 - 11/6/26 - Ron Lockwood
 #    Anthropic now gets its JSON through structured outputs (output_config format) at high effort instead of a forced tool call, which claude-opus-5-5 and claude-sonnet-5-5 reject with
 #    a 400. Refreshed the model lists: claude-opus-5-5 default (with sonnet-5-5, haiku-5-5, opus-5), Gemini's retiring 2.5 pair dropped, gpt-6-sol default (with gpt-6-luna and the 5.6 trio).
@@ -162,9 +166,13 @@
 #   writing those two methods and registering the class in PROVIDERS. Engine bundles a provider with its client and the chosen model and is what the rest of the module passes around, so nothing
 #   below the provider layer knows which service is being used. Each provider's SDK is imported inside its own makeClient(), so only the SDK of the provider actually in use has to be installed.
 #
-#   Each generate() also translates the two SDK errors that deserve a plain-language message into the module's own exceptions: a 429 becomes RateLimitError (with the retry delay when the response
-#   gives one) and a 404 on the model name becomes UnknownModelError, which names the provider and the model and points at the AIRulesModel setting - the usual cause is a model that the provider
-#   has retired since the setting was chosen. Everything else propagates as-is; the dialog shows the raw text for those.
+#   Each generate() also translates the three SDK errors that deserve a plain-language message into the module's own exceptions: a 429 becomes RateLimitError (with the retry delay when the response
+#   gives one), a 404 on the model name becomes UnknownModelError, which names the provider and the model and points at the AIRulesModel setting - the usual cause is a model that the provider
+#   has retired since the setting was chosen - and a rejected key becomes InvalidApiKeyError. Everything else propagates as-is; the dialog shows the raw text for those.
+#
+#   The rejected-key case has a common, specific cause: the key prompt names the configured provider, but a user holding a key from another service pastes it in anyway (issue #1683). Each
+#   provider's keys carry a recognizable prefix, so guessKeyOwner can tell whose key it is - the dialog uses it to warn when the key is entered and to name the likely mistake when it is rejected.
+#   The guess is only a hint: a prefix no provider claims returns None, and a provider that changes its key format just loses the hint rather than having its key refused.
 #
 #   API keys are never written to a settings file. They live in the operating system's credential vault (keyring) in a slot per provider, so switching providers doesn't lose the key of the one being
 #   switched away from. Prompt logging (PROMPT_LOG_PATH, off unless the AIRulesLogPrompts setting turns it on) writes every prompt and reply to a file for diagnosing a bad generation on a user's
@@ -198,9 +206,10 @@
 #
 #   CODE STRUCTURE
 #
-#   Top to bottom the file goes: the generation limits and the sample-name filters, the prompt-logging helper, the two provider errors that get a user-facing message of their own (RateLimitError for a
-#   429, UnknownModelError for a 404 on the model name), the JSON schemas for the two tasks, the RuleResult dataclass, the three provider classes and the PROVIDERS registry, the credential-vault
-#   functions, Engine and buildEngine, then the prompt-building functions (parseTransferFile, getSampleRulesAndMacros,
+#   Top to bottom the file goes: the generation limits and the sample-name filters, the prompt-logging helper, the three provider errors that get a user-facing message of their own (RateLimitError for
+#   a 429, UnknownModelError for a 404 on the model name, InvalidApiKeyError for a rejected key), the JSON schemas for the two tasks, the RuleResult dataclass, the three provider classes and the
+#   PROVIDERS registry with its lookups (findProvider, getProvider, findModelOwner, guessKeyOwner), the credential-vault functions, Engine and buildEngine, then the prompt-building functions
+#   (parseTransferFile, getSampleRulesAndMacros,
 #   buildSystemInstruction, extractExistingDefs, the macro-gathering functions, buildUserContent), then the calls themselves (generateRule, explainRule), then the validation side (spliceIntoTemp,
 #   validateFile, friendlyValidationSummary, markAuthorship, generateValidatedRule), and finally applyRule, which is the only thing here that writes the real transfer file.
 #
@@ -291,6 +300,21 @@ class UnknownModelError(RuntimeError):
 
         return ('{provider} has no model named "{model}" (HTTP 404). It may have been retired, or your API key may not have access to it. Choose a current model with the AIRulesModel '
                 'setting in the FLExTrans Settings tool.').format(provider=self.providerDisplay, model=self.model)
+
+class InvalidApiKeyError(RuntimeError):
+    '''A provider refused the API key (HTTP 401, or Gemini's 400 "API key not valid"). The usual cause is a key from a different service entered for the configured provider (issue #1683),
+    otherwise a mistyped, revoked or expired key. Carries the provider display name so the dialog can build a localized message that points at the AI Provider / AI Model settings; its str()
+    is the English equivalent.'''
+
+    def __init__(self, providerDisplay: str):
+
+        self.providerDisplay = providerDisplay
+        super().__init__(str(self))
+
+    def __str__(self):
+
+        return ('{provider} did not accept your API key. Check that it is a {provider} key and that it is still valid. If the key is for a different AI service, change the AI Provider and '
+                'AI Model settings in the FLExTrans Settings tool to match it.').format(provider=self.providerDisplay)
 
 def parseRetryAfter(text: str) -> Optional[float]:
     '''Best-effort extraction of a retry delay (seconds) from a 429 error's text, covering both the "retry in 28.3s" phrasing and the "retryDelay": "28s" field.'''
@@ -434,6 +458,7 @@ class AnthropicProvider:
     models = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']
     envVars = ('ANTHROPIC_API_KEY',)
     keyUrl = 'https://console.anthropic.com/settings/keys'
+    keyPrefixes = ('sk-ant-',)
 
     def makeClient(self, apiKey: str):
 
@@ -476,6 +501,10 @@ class AnthropicProvider:
         except anthropic.NotFoundError:
             raise UnknownModelError(self.displayName, model)
 
+        # 401 means Anthropic refused the key - often a key from another service pasted into the Anthropic prompt (#1683).
+        except anthropic.AuthenticationError:
+            raise InvalidApiKeyError(self.displayName)
+
         if response.stop_reason == 'refusal':
             raise RuntimeError('The model declined this request (stop_reason=refusal).')
 
@@ -505,6 +534,7 @@ class GeminiProvider:
     models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-pro-preview']
     envVars = ('GEMINI_API_KEY', 'GOOGLE_API_KEY')
     keyUrl = 'https://aistudio.google.com/apikey'
+    keyPrefixes = ('AIza',)
 
     def makeClient(self, apiKey: str):
 
@@ -536,6 +566,12 @@ class GeminiProvider:
             if code == 404:
                 raise UnknownModelError(self.displayName, model)
 
+            # Gemini reports a bad key as a 400 whose text says "API key not valid" (reason API_KEY_INVALID) rather than as a 401, so check the text as well as the code.
+            errText = str(err)
+
+            if code == 401 or (code == 400 and ('API key not valid' in errText or 'API_KEY_INVALID' in errText)):
+                raise InvalidApiKeyError(self.displayName)
+
             raise
 
         payload = getattr(response, 'text', None)
@@ -562,6 +598,7 @@ class OpenAIProvider:
     models = ['gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']
     envVars = ('OPENAI_API_KEY',)
     keyUrl = 'https://platform.openai.com/api-keys'
+    keyPrefixes = ('sk-',)
 
     def makeClient(self, apiKey: str):
 
@@ -591,6 +628,10 @@ class OpenAIProvider:
         # OpenAI answers 404 (model_not_found) for a retired model name or one this key isn't entitled to.
         except openai.NotFoundError:
             raise UnknownModelError(self.displayName, model)
+
+        # 401 (invalid_api_key) means OpenAI refused the key - often one from another service (#1683).
+        except openai.AuthenticationError:
+            raise InvalidApiKeyError(self.displayName)
 
         message = response.choices[0].message
 
@@ -647,6 +688,29 @@ def findModelOwner(model: Optional[str]):
             return provider
 
     return None
+
+def guessKeyOwner(apiKey: Optional[str]):
+    '''Return the provider whose keys start the way `apiKey` does (e.g. "AIza" for Gemini), or None when the key is empty or no provider's prefix matches. Only a hint for warning the user
+    that they may have entered another service's key (#1683) - never a reason to refuse a key, since a provider may change its key format.'''
+
+    if not apiKey:
+        return None
+
+    apiKey = apiKey.strip()
+    bestProvider = None
+    bestLength = 0
+
+    # Take the longest matching prefix: an Anthropic key ("sk-ant-...") also starts with OpenAI's "sk-", and must be credited to Anthropic.
+    for provider in PROVIDERS.values():
+
+        for prefix in getattr(provider, 'keyPrefixes', ()):
+
+            if apiKey.startswith(prefix) and len(prefix) > bestLength:
+
+                bestProvider = provider
+                bestLength = len(prefix)
+
+    return bestProvider
 
 # Per-provider API-key slots in the OS credential vault (Windows Credential Manager / macOS Keychain / Linux Secret Service). Each provider gets its own entry keyed by its short name,
 # so the user can store a key for each provider and switching back to a provider keeps its key. Keys are never written to a project file.

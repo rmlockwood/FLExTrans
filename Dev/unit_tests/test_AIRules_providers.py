@@ -23,7 +23,7 @@ import AIRules
 # ---------------------------------------------------------------------------
 
 def makeFakeAnthropic():
-    '''A stand-in `anthropic` module exposing the two error classes generate()'s except clauses reference: RateLimitError and NotFoundError.'''
+    '''A stand-in `anthropic` module exposing the error classes generate()'s except clauses reference: RateLimitError, NotFoundError and AuthenticationError.'''
 
     class RateLimitError(Exception):
 
@@ -34,7 +34,10 @@ def makeFakeAnthropic():
     class NotFoundError(Exception):
         pass
 
-    return SimpleNamespace(RateLimitError=RateLimitError, NotFoundError=NotFoundError)
+    class AuthenticationError(Exception):
+        pass
+
+    return SimpleNamespace(RateLimitError=RateLimitError, NotFoundError=NotFoundError, AuthenticationError=AuthenticationError)
 
 def anthropicClient(response=None, exc=None):
     '''Fake anthropic client whose messages.create returns `response` or raises `exc`.'''
@@ -143,6 +146,16 @@ class TestAnthropicProvider(unittest.TestCase):
         self.assertEqual(ctx.exception.model, 'claude-retired-1')
         self.assertEqual(ctx.exception.providerDisplay, 'Anthropic Claude')
 
+    def test_authentication_error_becomes_invalid_api_key_error(self):
+
+        # A 401 - e.g. a Gemini key pasted into the Anthropic prompt (#1683) - must arrive as InvalidApiKeyError so the dialog can point at the provider/model settings.
+        client = anthropicClient(exc=self.fake.AuthenticationError('invalid x-api-key'))
+
+        with self.assertRaises(AIRules.InvalidApiKeyError) as ctx:
+            self.provider.generate(client, 'claude-x', 'SYS', 'USER')
+
+        self.assertEqual(ctx.exception.providerDisplay, 'Anthropic Claude')
+
     def test_rate_limit_with_bad_retry_header(self):
 
         err = self.fake.RateLimitError('rate limited', response=SimpleNamespace(headers={'retry-after': 'soon'}))
@@ -235,6 +248,26 @@ class TestGeminiProvider(unittest.TestCase):
         self.assertEqual(ctx.exception.model, 'gemini-retired-1')
         self.assertEqual(ctx.exception.providerDisplay, 'Google Gemini')
 
+    def test_bad_key_400_becomes_invalid_api_key_error(self):
+
+        # Gemini reports a bad key as a 400 with "API key not valid" in the text, not as a 401.
+        err = self.APIError('400 INVALID_ARGUMENT. API key not valid. Please pass a valid API key. reason: API_KEY_INVALID', code=400)
+        client = geminiClient(exc=err)
+
+        with self.assertRaises(AIRules.InvalidApiKeyError) as ctx:
+            self.provider.generate(client, 'gemini-x', 'SYS', 'USER')
+
+        self.assertEqual(ctx.exception.providerDisplay, 'Google Gemini')
+
+    def test_other_400_propagates(self):
+
+        # A 400 that isn't about the key (e.g. a bad request field) must not be misreported as a key problem.
+        err = self.APIError('400 INVALID_ARGUMENT. Request contains an invalid argument.', code=400)
+        client = geminiClient(exc=err)
+
+        with self.assertRaises(self.APIError):
+            self.provider.generate(client, 'gemini-x', 'SYS', 'USER')
+
     def test_malformed_json_reply_names_provider_and_suggests_retry(self):
 
         # A truncated reply (e.g. an unterminated string) must not surface as a bare JSON parse error - the message should say who produced it and that retrying usually works.
@@ -269,11 +302,14 @@ def makeFakeOpenAI():
     class NotFoundError(Exception):
         pass
 
+    class AuthenticationError(Exception):
+        pass
+
     class OpenAI:  # referenced by makeClient, not by generate; present for completeness
         def __init__(self, api_key=None):
             self.api_key = api_key
 
-    return SimpleNamespace(RateLimitError=RateLimitError, NotFoundError=NotFoundError, OpenAI=OpenAI)
+    return SimpleNamespace(RateLimitError=RateLimitError, NotFoundError=NotFoundError, AuthenticationError=AuthenticationError, OpenAI=OpenAI)
 
 def openaiClient(message=None, exc=None):
 
@@ -341,6 +377,15 @@ class TestOpenAIProvider(unittest.TestCase):
             self.provider.generate(client, 'gpt-retired-1', 'SYS', 'USER')
 
         self.assertEqual(ctx.exception.model, 'gpt-retired-1')
+        self.assertEqual(ctx.exception.providerDisplay, 'OpenAI ChatGPT')
+
+    def test_authentication_error_becomes_invalid_api_key_error(self):
+
+        client = openaiClient(exc=self.fake.AuthenticationError('Incorrect API key provided'))
+
+        with self.assertRaises(AIRules.InvalidApiKeyError) as ctx:
+            self.provider.generate(client, 'gpt-x', 'SYS', 'USER')
+
         self.assertEqual(ctx.exception.providerDisplay, 'OpenAI ChatGPT')
 
     def test_malformed_json_reply_names_provider_and_suggests_retry(self):
