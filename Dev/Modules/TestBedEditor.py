@@ -3,6 +3,9 @@
 #
 #   Lærke Roager Jespersen
 #
+#   Version 3.17.32 - 12/17/26 - Ron Lockwood
+#    Show which search match is selected out of how many, e.g. 3/7.
+#
 #   Version 3.17.31 - 12/4/26 - Ron Lockwood
 #    Fixes #1665. Open at the test selected in the Testbed Log Viewer when called from its Edit Testbed button.
 #
@@ -141,9 +144,10 @@
 # SEARCHING
 #
 # The search box above the tree finds a test by its expected result. Typing searches as you go, starting at the current test itself, so adding a letter keeps the current match if it still
-# matches; Enter and Find Next start at the test after the current one. Either way the search wraps past the last test, and the status label says when it did or when nothing matched. The match
-# is a substring match on the tree's text, not the test objects, so unsaved edits are found, and both sides go through normalizeForSearch (NFD and case-folded) so the composed form of the testbed
-# doesn't matter. The matching test's Expected Result cell is made current, but focus stays in the search box so Enter keeps going to the next match. Ctrl+F puts the cursor in the search box.
+# matches; Enter and Find Next start at the test after the current one. Either way the search wraps past the last test. _findTest first collects every matching test in tree order, so the status
+# label can show which match is selected out of how many (e.g. 3/7), and also says when the search started over from the top or nothing matched. The match is a substring match on the tree's
+# text, not the test objects, so unsaved edits are found, and both sides go through normalizeForSearch (NFD and case-folded) so the composed form of the testbed doesn't matter. The matching test's
+# Expected Result cell is made current, but focus stays in the search box so Enter keeps going to the next match. Ctrl+F puts the cursor in the search box.
 #
 # OPENING AT A TEST
 #
@@ -222,7 +226,7 @@ librariesToTranslate = ['ReadConfig', 'Utils', 'Mixpanel', 'Testbed', 'TestbedVa
 
 docs = {
     FTM_Name:        _translate("TestBedEditor", "Testbed Editor"),
-    FTM_Version:     "3.17.31",
+    FTM_Version:     "3.17.32",
     FTM_ModifiesDB:  False,
     FTM_Synopsis:    _translate("TestBedEditor", "View and edit tests in the testbed."),
     FTM_Help:        "",
@@ -968,9 +972,12 @@ class Main(QMainWindow):
         else:
             startRow = tree.indexOfTopLevelItem(currentTestItem) + startOffset
 
-        for step in range(testCount):
+        # Find every matching test, in tree order, so we can show which match the user is on out of how many. Search the text in the tree rather than the test object, so expected results
+        # the user has edited but not saved are found too.
+        matchItems = []
 
-            row = (startRow + step) % testCount
+        for row in range(testCount):
+
             testItem = tree.topLevelItem(row)
 
             # The stubs type topLevelItem() as Optional; it can't be None for an index within topLevelItemCount(), but skip it if it ever is.
@@ -978,23 +985,37 @@ class Main(QMainWindow):
 
                 continue
 
-            # Search the text in the tree rather than the test object, so expected results the user has edited but not saved are found too.
             if searchKey in normalizeForSearch(testItem.text(COL_EXPECTED)):
 
-                # Select the test's Expected Result cell and scroll it to the middle of the view. Focus stays in the search box so pressing Enter again finds the next match.
-                tree.setCurrentItem(testItem, COL_EXPECTED)
-                tree.scrollToItem(testItem, QAbstractItemView.ScrollHint.PositionAtCenter)
+                matchItems.append((row, testItem))
 
-                # Say so when the search went past the last test and started again from the top, so the user knows they've seen every match.
-                if startRow + step >= testCount:
+        if not matchItems:
 
-                    self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'Started over from the top.'))
-                else:
-                    self.ui.searchStatusLabel.setText('')
+            self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'No expected result contains "{searchText}".').format(searchText=searchText))
+            return
 
-                return
+        # Go to the first match at or after the start row. If there is none, the search wraps past the last test to the first match from the top.
+        matchIndex = next((i for i, (row, _) in enumerate(matchItems) if row >= startRow), None)
+        startedOver = matchIndex is None
 
-        self.ui.searchStatusLabel.setText(_translate("TestBedEditor", 'No expected result contains "{searchText}".').format(searchText=searchText))
+        if startedOver:
+
+            matchIndex = 0
+
+        testItem = matchItems[matchIndex][1]
+
+        # Select the test's Expected Result cell and scroll it to the middle of the view. Focus stays in the search box so pressing Enter again finds the next match.
+        tree.setCurrentItem(testItem, COL_EXPECTED)
+        tree.scrollToItem(testItem, QAbstractItemView.ScrollHint.PositionAtCenter)
+
+        # Show which match this is out of how many, e.g. 3/7. Also say so when the search went past the last test and started again from the top, so the user knows they've seen every match.
+        position = f'{matchIndex + 1}/{len(matchItems)}'
+
+        if startedOver:
+
+            self.ui.searchStatusLabel.setText(position + '   ' + _translate("TestBedEditor", 'Started over from the top.'))
+        else:
+            self.ui.searchStatusLabel.setText(position)
 
     def selectTest(self, testID):
 
